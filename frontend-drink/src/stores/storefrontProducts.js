@@ -82,6 +82,7 @@ export const useStorefrontProductsStore = defineStore('storefrontProducts', () =
   const productsError = ref('')
   const productError = ref('')
 
+  let requestNumber = 0
   let pendingProductsRequest = null
   let pendingProductsRequestKey = ''
   const pendingProductRequests = new Map()
@@ -98,6 +99,7 @@ export const useStorefrontProductsStore = defineStore('storefrontProducts', () =
       return pendingProductsRequest
     }
 
+    const current = ++requestNumber
     loadingProducts.value = true
     productsError.value = ''
     productFilters.value = normalizedFilters
@@ -112,18 +114,22 @@ export const useStorefrontProductsStore = defineStore('storefrontProducts', () =
           },
         })
 
+        if (current !== requestNumber) return []
         products.value = Array.isArray(data) ? data : []
         return products.value
       } catch (error) {
+        if (current !== requestNumber) return []
         const message =
           error instanceof Error ? error.message : 'No se pudieron cargar los productos.'
         productsError.value = message
         products.value = []
         return products.value
       } finally {
-        loadingProducts.value = false
-        pendingProductsRequest = null
-        pendingProductsRequestKey = ''
+        if (current === requestNumber) {
+          loadingProducts.value = false
+          pendingProductsRequest = null
+          pendingProductsRequestKey = ''
+        }
       }
     })()
 

@@ -1,4 +1,6 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ReorderBannersDto } from './dto/reorder-banners.dto';
+import { UploadedFile, UseInterceptors, Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../../auth/jwt-auth.guard';
 import { Roles } from '../../auth/roles.decorator';
 import { RolesGuard } from '../../auth/roles.guard';
@@ -11,6 +13,19 @@ import { UpdateBannerDto } from './dto/update-banner.dto';
 @Roles('tenant_owner', 'store_admin', 'store_staff')
 export class BannersAdminController {
   constructor(private readonly bannersService: BannersService) {}
+
+  @Post('images')
+  @UseInterceptors(FileInterceptor('image', {
+    limits: { files: 1, fileSize: 5 * 1024 * 1024, fields: 0 },
+  }))
+  upload(@UploadedFile() file?: { buffer: Buffer }) {
+    return this.bannersService.upload(file?.buffer);
+  }
+
+  @Post('reorder')
+  reorder(@Body() dto: ReorderBannersDto) {
+    return this.bannersService.reorder(dto.ids);
+  }
 
   @Post()
   create(@Body() dto: CreateBannerDto) {

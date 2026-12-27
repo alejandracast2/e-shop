@@ -293,6 +293,7 @@ export class AuthService {
     return {
       customer: {
         id: customer.id,
+        addresses: customer.addresses ?? [],
         fullName: customer.fullName,
         email: customer.email ?? undefined,
         phone: customer.phone ?? undefined,

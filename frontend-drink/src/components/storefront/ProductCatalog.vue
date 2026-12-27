@@ -1,7 +1,10 @@
 <script setup>
-import { computed, onMounted, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 
+import { storefrontEnvironment, storefrontRequest } from '../../lib/storefrontApi'
+import { useStorefrontBannersStore } from '../../stores/storefrontBanners'
+import BannerCard from './BannerCard.vue'
 import ProductCatalogGrid from './ProductCatalogGrid.vue'
 import { useStorefrontCartStore } from '../../stores/storefrontCart'
 import { useStorefrontCatalogStore } from '../../stores/storefrontCatalog'
@@ -16,33 +19,17 @@ const productsStore = useStorefrontProductsStore()
 const uiStore = useStorefrontUiStore()
 
 const { loading: cartLoading, cartItems } = storeToRefs(cartStore)
-const { activeCategoryId, debouncedSearch, sortKey } = storeToRefs(catalogStore)
+const { activeCategoryId, debouncedSearch } = storeToRefs(catalogStore)
 const { catalogProducts, loadingProducts, productsError } = storeToRefs(productsStore)
 
-const sortOptions = [
-  { id: 'featured', label: 'Destacados' },
-  { id: 'price-asc', label: 'Precio menor' },
-  { id: 'price-desc', label: 'Precio mayor' },
-  { id: 'title', label: 'Nombre' },
-]
-
-const activeCategoryName = computed(() =>
-  categoriesStore.getCategoryName(activeCategoryId.value),
-)
-
-const sortedProducts = computed(() => {
-  const list = [...catalogProducts.value]
-
-  if (sortKey.value === 'price-asc') {
-    list.sort((left, right) => left.price - right.price)
-  } else if (sortKey.value === 'price-desc') {
-    list.sort((left, right) => right.price - left.price)
-  } else if (sortKey.value === 'title') {
-    list.sort((left, right) => left.title.localeCompare(right.title, 'es'))
-  }
-
-  return list
-})
+const banners = useStorefrontBannersStore()
+const secondary = computed(() => banners.banners.filter(b => b.placement === 'secondary'))
+const info = computed(() => banners.banners.filter(b => b.placement === 'info'))
+const bestIds = ref([])
+const best = computed(() => bestIds.value.map(id => catalogProducts.value.find(p => p.id === id)).filter(Boolean))
+const featured = computed(() => best.value.length ? best.value : catalogProducts.value.slice(0, 4))
+const recommendations = computed(() => catalogProducts.value.filter(p => !featured.value.includes(p))
+  .sort((a, b) => Number(b.isNew) - Number(a.isNew)).slice(0, 4))
 
 const addedVariantIds = computed(() =>
   cartItems.value.map((item) => item.variantId).filter(Boolean),
@@ -57,11 +44,8 @@ watch([activeCategoryId, debouncedSearch], ([categoryId, search]) => {
 
 onMounted(() => {
   void categoriesStore.loadCategories()
+  storefrontRequest('/storefront/best-sellers').then(ids => { bestIds.value = ids }).catch(() => { bestIds.value = [] })
 })
-
-function handleSortChange(event) {
-  catalogStore.setSortKey(event.target.value)
-}
 
 async function handleAddToCart({ product, quantity }) {
   const nextCart = await cartStore.addProductToCart(product, quantity)
@@ -77,32 +61,42 @@ async function handleAddToCart({ product, quantity }) {
   <section class="catalog" id="catalogo">
     <div class="catalog-header">
       <div>
-        <p class="eyebrow">Catalogo conectado</p>
-        <h2>{{ activeCategoryName }}</h2>
+        <p class="eyebrow">La bodega</p>
+        <h2>{{ debouncedSearch ? 'Resultados de búsqueda' : activeCategoryId ? categoriesStore.getCategoryName(activeCategoryId) : best.length ? 'Más vendidos' : 'Destacados' }}</h2>
       </div>
-
-      <label class="sort-control">
-        <span>Ordenar por</span>
-        <select :value="sortKey" @change="handleSortChange">
-          <option v-for="option in sortOptions" :key="option.id" :value="option.id">
-            {{ option.label }}
-          </option>
-        </select>
-      </label>
+      <RouterLink to="/products">Ver catálogo →</RouterLink>
     </div>
-
     <ProductCatalogGrid
-      :products="sortedProducts"
-      :loading="loadingProducts"
-      :error="productsError"
-      :cart-loading="cartLoading"
-      :added-variant-ids="addedVariantIds"
-      @add-to-cart="handleAddToCart"
+      :products="debouncedSearch || activeCategoryId ? catalogProducts : featured"
+      :loading="loadingProducts" :error="productsError" :cart-loading="cartLoading"
+      :added-variant-ids="addedVariantIds" @add-to-cart="handleAddToCart"
     />
+    <template v-if="!debouncedSearch && !activeCategoryId">
+      <div v-if="secondary.length" class="campaigns">
+        <BannerCard v-for="banner in secondary" :key="banner.id" :banner="banner" />
+      </div>
+      <template v-if="recommendations.length && !loadingProducts">
+        <div class="catalog-header"><h2>Recomendados</h2></div>
+        <ProductCatalogGrid :products="recommendations" :cart-loading="cartLoading"
+          :added-variant-ids="addedVariantIds" @add-to-cart="handleAddToCart" />
+      </template>
+    </template>
+    <BannerCard v-for="banner in info" :key="banner.id" :banner="banner" />
+    <aside v-if="!info.length && storefrontEnvironment.storeSlug === 'la-cantina'" class="delivery">
+      <strong>Envío gratis desde $180.000</strong>
+      <span>Entregas en Bucaramanga y Floridablanca</span>
+    </aside>
   </section>
 </template>
 
 <style scoped>
+.campaigns { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 22px; margin: 20px 0; }
+.campaigns > :only-child { grid-column: 1/-1; }
+.catalog-header a { color: var(--wine); font-weight: 700; text-decoration: none; }
+.delivery { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 32px 5%; border-radius: 18px; background: #45101b; color: #fff6e9; }
+.delivery strong { font: bold 28px var(--font-display); }
+@media(max-width:720px) { .campaigns { grid-template-columns: 1fr; } }
+
 .catalog {
   display: grid;
   gap: 28px;
@@ -133,36 +127,8 @@ async function handleAddToCart({ product, quantity }) {
   letter-spacing: -0.04em;
 }
 
-.sort-control {
-  display: grid;
-  gap: 8px;
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-}
-
-.sort-control select {
-  min-width: 180px;
-  border: 1px solid rgba(18, 16, 15, 0.1);
-  border-radius: 16px;
-  background: #ffffff;
-  color: var(--text-primary);
-  padding: 12px 14px;
-  font: inherit;
-  letter-spacing: normal;
-  text-transform: none;
-}
-
 @media (max-width: 760px) {
-  .catalog-header {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .sort-control select {
-    min-width: 100%;
-  }
+  .catalog { margin-inline: 8px; }
+  .catalog-header { flex-wrap: wrap; gap: 10px; }
 }
 </style>

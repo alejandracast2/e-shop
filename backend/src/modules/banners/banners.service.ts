@@ -1,6 +1,7 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BannerImage } from './entities/banner-image.entity';
+import { StreamableFile, BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { RequestContextService } from '../tenancy/request-context.service';
 import { CreateBannerDto } from './dto/create-banner.dto';
 import { UpdateBannerDto } from './dto/update-banner.dto';
@@ -16,8 +17,54 @@ export class BannersService {
   constructor(
     @InjectRepository(Banner)
     private readonly bannerRepository: Repository<Banner>,
+    @InjectRepository(BannerImage)
+    private readonly images: Repository<BannerImage>,
     private readonly requestContext: RequestContextService,
   ) {}
+
+  async upload(bytes?: Buffer) {
+    if (!bytes || bytes.length < 16) throw new BadRequestException('Imagen inválida.');
+    const signature = bytes.subarray(0, 8).toString('hex');
+    let mime: string;
+    if (signature === '89504e470d0a1a0a') mime = 'image/png';
+    else if (signature.startsWith('ffd8ff')) mime = 'image/jpeg';
+    else if (signature.startsWith('52494646') && bytes.toString('hex', 8, 12) === '57454250') mime = 'image/webp';
+    else throw new BadRequestException('Usa un archivo PNG, JPG o WebP.');
+    const { storeId } = this.getContext();
+    const image = await this.images.save({ storeId, mime, bytes });
+    return { url: '/storefront/banner-images/' + image.id };
+  }
+
+  async image(id: string) {
+    // Las imágenes son públicas y se solicitan con <img>, sin cabeceras de tienda.
+    const image = await this.images.findOneBy({ id });
+    if (!image) throw new NotFoundException();
+    return new StreamableFile(image.bytes, { type: image.mime });
+  }
+
+  async reorder(ids: string[]) {
+    const scope = this.getContext();
+    await this.bannerRepository.manager.transaction(async (manager) => {
+      const repo = manager.getRepository(Banner);
+      const matches = await repo.countBy({ ...scope, id: In(ids) });
+      if (matches !== ids.length) throw new BadRequestException('Lista de banners inválida.');
+      for (const [position, id] of ids.entries()) {
+        await repo.update({ ...scope, id }, { position });
+      }
+    });
+    return { updated: ids.length };
+  }
+
+  async click(id: string) {
+    const result = await this.bannerRepository.createQueryBuilder()
+      .update(Banner).set({ clicks: () => 'clicks + 1' })
+      .where({ id, ...this.getContext(), isActive: true })
+      .andWhere('"deletedAt" IS NULL AND "ctaUrl" IS NOT NULL')
+      .andWhere('("startsAt" IS NULL OR "startsAt" <= NOW())')
+      .andWhere('("endsAt" IS NULL OR "endsAt" > NOW())')
+      .execute();
+    return { counted: result.affected === 1 };
+  }
 
   async create(dto: CreateBannerDto) {
     const context = this.getContext();
@@ -40,9 +87,13 @@ export class BannersService {
 
   async update(bannerId: string, dto: UpdateBannerDto) {
     const banner = await this.findInCurrentStore(bannerId);
-    const updated = this.bannerRepository.merge(banner, this.toEntityValues(dto));
+    const changes = this.toEntityValues(dto);
+    if (!Object.keys(changes).length) return banner;
+    const updated = this.bannerRepository.merge(banner, changes);
     this.validateBanner(updated);
-    return this.bannerRepository.save(updated);
+    // Una edición no debe sobrescribir clics registrados en paralelo.
+    await this.bannerRepository.update({ id: bannerId, ...this.getContext() }, changes);
+    return this.findInCurrentStore(bannerId);
   }
 
   async remove(bannerId: string) {
@@ -57,6 +108,12 @@ export class BannersService {
 
     return this.bannerRepository
       .createQueryBuilder('banner')
+      .select([
+        'banner.id', 'banner.title', 'banner.imageOnly', 'banner.subtitle', 'banner.imageUrl',
+        'banner.mobileImageUrl', 'banner.ctaLabel', 'banner.ctaUrl', 'banner.altText',
+        'banner.placement', 'banner.durationSeconds', 'banner.position',
+        'banner.isActive', 'banner.startsAt', 'banner.endsAt',
+      ])
       .where('banner.tenantId = :tenantId', { tenantId: context.tenantId })
       .andWhere('banner.storeId = :storeId', { storeId: context.storeId })
       .andWhere('banner.isActive = :isActive', { isActive: true })
@@ -101,8 +158,8 @@ export class BannersService {
     return data;
   }
 
-  private validateBanner(banner: Pick<Banner, 'ctaLabel' | 'ctaUrl' | 'startsAt' | 'endsAt'>) {
-    if (Boolean(banner.ctaLabel) !== Boolean(banner.ctaUrl)) {
+  private validateBanner(banner: Pick<Banner, 'imageOnly' | 'ctaLabel' | 'ctaUrl' | 'startsAt' | 'endsAt'>) {
+    if (!banner.imageOnly && Boolean(banner.ctaLabel) !== Boolean(banner.ctaUrl)) {
       throw new BadRequestException('CTA label and CTA URL must be provided together');
     }
 

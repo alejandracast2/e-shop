@@ -28,15 +28,16 @@ export const toErrorMessage = (error, fallback = 'No fue posible completar la op
 
 export const apiRequest = async (path, options = {}) => {
   const { method = 'GET', body, token, headers = {} } = options
+  const multipart = body instanceof FormData
   const response = await fetch(`${API_BASE_URL}${path}`, {
     method,
     headers: {
       Accept: 'application/json',
-      ...(body ? { 'Content-Type': 'application/json' } : {}),
+      ...(body && !multipart ? { 'Content-Type': 'application/json' } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...headers,
     },
-    body: body ? JSON.stringify(body) : undefined,
+    body: multipart ? body : body ? JSON.stringify(body) : undefined,
   })
 
   const payload = await parsePayload(response)

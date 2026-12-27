@@ -105,7 +105,8 @@ su perfil; no se persiste entre recargas.
 | `/storefront/cart/items` | `POST` | `useStorefrontCartStore().upsertItems(payload)` |
 | `/storefront/cart/items/:id` | `PATCH` | `useStorefrontCartStore().updateItem(itemId, payload)` |
 | `/storefront/checkout/confirm` | `POST` | `useStorefrontCheckoutStore().confirmCheckout(payload)` |
-| `/storefront/orders/:orderNumber` | `GET` | `useStorefrontOrdersStore().loadOrder(orderNumber, { email })` |
+| `/storefront/orders` | `GET` | `useStorefrontOrdersStore().loadHistory(page)` |
+| `/storefront/orders/:orderNumber` | `GET` | `useStorefrontOrdersStore().loadOrder(orderNumber)` |
 | `/storefront/payments/methods` | `GET` | `useStorefrontPaymentsStore().loadPaymentMethods()` |
 | `/storefront/payments/:intentId/proof` | `POST` | `useStorefrontPaymentsStore().submitPaymentProof(intentId, payload)` |
 | `/auth/customer/*` | `GET` / `POST` / `PATCH` | `useStorefrontAuthStore()` |

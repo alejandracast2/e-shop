@@ -4,17 +4,13 @@
       <div class="eyebrow">Pedidos</div>
       <h1 class="title">Consulta tu orden</h1>
       <p class="subtitle">
-        Ingresa tu numero de pedido y el email asociado para ver el estado.
+        Inicia sesión e ingresa el número de tu pedido para ver su estado.
       </p>
 
       <form class="card form" @submit.prevent="fetchOrder">
         <label>
           Numero de orden
           <input v-model.number="form.orderNumber" type="number" min="1" required />
-        </label>
-        <label>
-          Email (opcional)
-          <input v-model="form.email" type="email" />
         </label>
         <button class="btn btn-primary" type="submit" :disabled="loading">
           {{ loading ? 'Buscando...' : 'Consultar pedido' }}
@@ -56,7 +52,6 @@ const order = ref<Order | null>(null);
 
 const form = reactive({
   orderNumber: undefined as number | undefined,
-  email: '',
 });
 
 const fetchOrder = async () => {
@@ -72,7 +67,7 @@ const fetchOrder = async () => {
         headers: {
           'x-store-slug': config.public.storeSlug,
         },
-        query: form.email ? { email: form.email } : undefined,
+        credentials: 'include',
       },
     );
     order.value = response;

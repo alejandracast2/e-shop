@@ -14,6 +14,9 @@ export class Banner extends BaseEntity {
   @Column({ length: 160 })
   title: string;
 
+  @Column({ type: 'boolean', default: false })
+  imageOnly: boolean;
+
   @Column({ type: 'text', nullable: true })
   subtitle?: string | null;
 
@@ -31,6 +34,15 @@ export class Banner extends BaseEntity {
 
   @Column({ type: 'varchar', length: 240, nullable: true })
   altText?: string | null;
+
+  @Column({ length: 16, default: 'main' })
+  placement: string;
+
+  @Column({ type: 'int', default: 6 })
+  durationSeconds: number;
+
+  @Column({ type: 'int', default: 0 })
+  clicks: number;
 
   @Column({ type: 'int', default: 0 })
   position: number;

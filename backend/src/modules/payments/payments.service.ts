@@ -8,6 +8,7 @@ import { PaymentProof } from './entities/payment-proof.entity';
 import { FileEntity } from '../catalog/entities/file.entity';
 import { OrdersService } from '../orders/orders.service';
 import { InventoryService } from '../inventory/inventory.service';
+import { NequiDto } from './dto/nequi.dto';
 import { SubmitPaymentProofDto } from './dto/submit-payment-proof.dto';
 
 type StoreContext = { tenantId: string; storeId: string };
@@ -28,6 +29,27 @@ export class PaymentsService {
     private readonly requestContext: RequestContextService,
   ) {}
 
+  async getNequi() {
+    const method = await this.paymentMethodRepository.findOneBy({
+      ...this.getContext(), type: 'nequi',
+    });
+    return {
+      nequiNumber: method?.configJson?.nequiNumber ?? '',
+      whatsappNumber: method?.configJson?.whatsappNumber ?? '',
+      isActive: method?.isActive ?? false,
+    };
+  }
+
+  async saveNequi({ nequiNumber, whatsappNumber, isActive }: NequiDto) {
+    await this.paymentMethodRepository.upsert({
+      ...this.getContext(),
+      type: 'nequi',
+      configJson: { nequiNumber, whatsappNumber },
+      isActive,
+    }, ['storeId', 'type']);
+    return this.getNequi();
+  }
+
   async listActiveMethods() {
     const context = this.getContext();
     return this.paymentMethodRepository.find({
@@ -35,26 +57,25 @@ export class PaymentsService {
     });
   }
 
+  async requireMethod(type: string) {
+    const method = await this.paymentMethodRepository.findOneBy({
+      ...this.getContext(), type, isActive: true,
+    });
+    if (!method) {
+      throw new BadRequestException('El método de pago ya no está disponible.');
+    }
+    return method;
+  }
+
   async createPaymentIntent(params: {
     orderId: string;
     amount: number;
     currency: string;
-    methodType?: string;
+    method: PaymentMethod;
     context?: StoreContext;
   }) {
     const context = this.getContext(params.context);
-    const methodType = params.methodType ?? 'bank_transfer';
-    const method = await this.paymentMethodRepository.findOne({
-      where: {
-        tenantId: context.tenantId,
-        storeId: context.storeId,
-        type: methodType,
-        isActive: true,
-      },
-    });
-    if (!method) {
-      throw new BadRequestException('Payment method not configured');
-    }
+    const { method } = params;
 
     const referenceCode = this.buildReferenceCode(params.orderId);
     const intent = this.paymentIntentRepository.create({
@@ -159,6 +180,12 @@ export class PaymentsService {
     const context = this.getContext();
     return this.paymentIntentRepository.find({
       where: { tenantId: context.tenantId, storeId: context.storeId },
+      relations: { order: true, method: true },
+      select: {
+        id: true, orderId: true, amount: true, currency: true, status: true,
+        referenceCode: true, createdAt: true, methodId: true,
+        order: { orderNumber: true }, method: { type: true },
+      },
       order: { createdAt: 'DESC' },
     });
   }

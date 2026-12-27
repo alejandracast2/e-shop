@@ -6,7 +6,8 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
-  IsUrl,
+  IsIn,
+  Max,
   Matches,
   MaxLength,
   Min,
@@ -28,6 +29,10 @@ export class CreateBannerDto {
   @MaxLength(160)
   title: string;
 
+  @IsOptional()
+  @IsBoolean()
+  imageOnly?: boolean;
+
   @Transform(normalizeNullableString)
   @IsOptional()
   @IsString()
@@ -36,12 +41,14 @@ export class CreateBannerDto {
   @Transform(trimRequiredString)
   @IsString()
   @IsNotEmpty()
-  @IsUrl({ require_protocol: true, require_tld: false })
+  @MaxLength(2048)
+  @Matches(/^(https?:\/\/[^\s\\]+|\/storefront\/banner-images\/[a-f0-9-]{36})$/i)
   imageUrl: string;
 
   @Transform(normalizeNullableString)
   @IsOptional()
-  @IsUrl({ require_protocol: true, require_tld: false })
+  @MaxLength(2048)
+  @Matches(/^(https?:\/\/[^\s\\]+|\/storefront\/banner-images\/[a-f0-9-]{36})$/i)
   mobileImageUrl?: string | null;
 
   @Transform(normalizeNullableString)
@@ -52,7 +59,7 @@ export class CreateBannerDto {
 
   @Transform(normalizeNullableString)
   @IsOptional()
-  @Matches(/^(\/(?!\/)\S*|https?:\/\/\S+)$/i, {
+  @Matches(/^(\/(?!\/)[^\s\\]*|https?:\/\/\S+)$/i, {
     message: 'ctaUrl must be an internal path or an HTTP(S) URL',
   })
   ctaUrl?: string | null;
@@ -67,6 +74,16 @@ export class CreateBannerDto {
   @IsInt()
   @Min(0)
   position?: number;
+
+  @IsOptional()
+  @IsIn(['main', 'secondary', 'info'])
+  placement?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(3)
+  @Max(60)
+  durationSeconds?: number;
 
   @IsOptional()
   @IsBoolean()

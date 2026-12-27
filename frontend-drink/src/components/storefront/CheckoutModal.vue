@@ -2,6 +2,9 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 
+import DeliveryFields from './DeliveryFields.vue'
+import { changeAddress, deliveryFields } from '../../lib/addresses'
+import { storefrontEnvironment } from '../../lib/storefrontApi'
 import { useStorefrontAuthStore } from '../../stores/storefrontAuth'
 import { useStorefrontCartStore } from '../../stores/storefrontCart'
 import { useStorefrontCheckoutStore } from '../../stores/storefrontCheckout'
@@ -26,17 +29,36 @@ const personalForm = reactive({
   phone: '',
   birthDate: '',
 })
-const deliveryForm = reactive({
+const isLaCantina = storefrontEnvironment.storeSlug === 'la-cantina'
+const addresses = computed(() => authStore.customerProfile?.addresses || [])
+const selection = ref('')
+const saveNew = ref(false)
+const label = ref('')
+const saving = ref(false)
+const deliveryError = ref('')
+const deliveryForm = ref({
   address1: '',
   address2: '',
   city: '',
-  state: '',
+  state: isLaCantina ? 'Santander' : '',
   zip: '',
   country: 'Colombia',
 })
-const paymentMethod = ref('bank_transfer')
+const paymentMethod = ref('')
+const methodNames = { nequi: 'Nequi', bank_transfer: 'Transferencia bancaria', cash: 'Efectivo' }
 const profileError = ref('')
-const completedOrder = ref(null)
+const completedOrder = computed(() => checkoutResult.value?.order)
+const nequi = computed(() => {
+  const method = checkoutResult.value?.paymentMethod ??
+    paymentMethods.value.find(item => item.type === paymentMethod.value)
+  return method?.type === 'nequi' ? method.configJson : null
+})
+const whatsappUrl = computed(() => {
+  if (!nequi.value || !completedOrder.value) return ''
+  const { orderNumber, totalAmount } = completedOrder.value
+  const text = `Hola, envío el comprobante de mi pago por Nequi de ${formatCurrency(totalAmount)} COP para el pedido #${orderNumber}.`
+  return `https://wa.me/57${nequi.value.whatsappNumber}?text=${encodeURIComponent(text)}`
+})
 
 const profileIsComplete = computed(() =>
   Boolean(authStore.customer?.isCheckoutProfileComplete),
@@ -44,20 +66,33 @@ const profileIsComplete = computed(() =>
 
 watch(checkoutModalOpen, async (isOpen) => {
   if (!isOpen) return
+  checkoutStore.resetCheckout()
+  step.value = 1
 
   await authStore.restoreSession()
   if (authStore.isAuthenticated) {
     await authStore.loadCustomerProfile()
   }
-  checkoutStore.resetCheckout()
-  completedOrder.value = null
   profileError.value = ''
-  step.value = 1
   fillPersonalForm()
 
   const methods = await paymentsStore.loadPaymentMethods()
-  paymentMethod.value = methods[0]?.type || 'bank_transfer'
+  paymentMethod.value = methods[0]?.type || ''
 })
+
+function selectAddress(id) {
+  selection.value = id || ''
+  const row = addresses.value.find(item => item.id === id)
+  deliveryForm.value = deliveryFields(row, authStore.customerProfile || personalForm)
+  saveNew.value = false
+  label.value = ''
+  deliveryError.value = ''
+}
+
+function startDelivery() {
+  if (isLaCantina) selectAddress(addresses.value.find(item => item.isDefault)?.id)
+  step.value = 2
+}
 
 function fillPersonalForm() {
   const profile = authStore.customerProfile || authStore.customer
@@ -76,6 +111,7 @@ function formatCurrency(value) {
 }
 
 function close() {
+  if (checkoutLoading.value || saving.value) return
   uiStore.closeCheckoutModal()
 }
 
@@ -87,7 +123,7 @@ function returnToCart() {
 async function continueFromPersonalData() {
   profileError.value = ''
   if (profileIsComplete.value) {
-    step.value = 2
+    startDelivery()
     return
   }
 
@@ -102,25 +138,40 @@ async function continueFromPersonalData() {
     return
   }
   await authStore.loadCustomerProfile()
-  step.value = 2
+  startDelivery()
 }
 
-function continueFromDelivery() {
+async function continueFromDelivery() {
+  if (saving.value) return
+  if (isLaCantina && saveNew.value && !selection.value) {
+    saving.value = true
+    deliveryError.value = ''
+    try {
+      const id = await changeAddress(authStore.customerProfile, 'POST', '', {
+        ...deliveryForm.value, label: label.value,
+      })
+      selectAddress(id)
+    } catch (err) {
+      deliveryError.value = err.message
+      return
+    } finally {
+      saving.value = false
+    }
+  }
   step.value = 3
 }
 
 async function confirmOrder() {
-  if (!cart.value?.id) return
+  if (!cart.value?.id || !paymentMethod.value || checkoutLoading.value) return
 
   const response = await checkoutStore.confirmCheckout({
     cartId: cart.value.id,
-    shippingAddress: { ...deliveryForm },
-    billingAddress: { ...deliveryForm },
+    shippingAddress: { ...deliveryForm.value },
+    billingAddress: { ...deliveryForm.value },
     paymentMethod: paymentMethod.value,
   })
   if (!response) return
 
-  completedOrder.value = response.order
   cartStore.resetCart()
 }
 </script>
@@ -132,9 +183,22 @@ async function confirmOrder() {
 
       <div v-if="completedOrder" class="checkout-success">
         <span class="success-mark">✓</span>
-        <h2>Pedido creado</h2>
-        <p>Tu pedido #{{ completedOrder.orderNumber }} quedó registrado. Sigue las instrucciones de pago para completarlo.</p>
-        <button class="primary-button" type="button" @click="close">Cerrar</button>
+        <h2>Pedido #{{ completedOrder.orderNumber }} creado</h2>
+        <template v-if="nequi">
+          <strong class="pending">Pago pendiente de validación</strong>
+          <div class="nequi-info">
+            <p>Transfiere <strong>{{ formatCurrency(completedOrder.totalAmount) }} COP</strong> al Nequi</p>
+            <strong class="nequi-phone">{{ nequi.nequiNumber }}</strong>
+          </div>
+          <p>Envía el comprobante de pago al WhatsApp <strong>{{ nequi.whatsappNumber }}</strong>
+            con el número de pedido <strong>#{{ completedOrder.orderNumber }}</strong>.
+            Cuando confirmemos el pago, enviaremos tus productos.</p>
+          <a class="whatsapp" :href="whatsappUrl" target="_blank" rel="noopener noreferrer">Abrir WhatsApp</a>
+          <small>El mensaje incluye tu pedido y el total. Adjunta el comprobante antes de enviarlo.</small>
+        </template>
+        <p v-else>Sigue las instrucciones de pago para completar tu compra.</p>
+        <RouterLink class="my-orders" :to="{ name: 'orders' }" @click="close">Ver mis pedidos</RouterLink>
+        <button class="secondary-button" type="button" @click="close">Cerrar</button>
       </div>
 
       <template v-else>
@@ -178,47 +242,65 @@ async function confirmOrder() {
 
             <form v-else-if="step === 2" class="checkout-card" @submit.prevent="continueFromDelivery">
               <h2>Datos de entrega</h2>
-              <div class="field-grid">
-                <label class="field-wide">Dirección
-                  <input v-model.trim="deliveryForm.address1" required placeholder="Calle, carrera y número" />
+              <fieldset v-if="isLaCantina" class="delivery-options" :disabled="saving">
+                <label v-if="addresses.length" class="payment-select">Dirección de entrega
+                  <select :value="selection" @change="selectAddress($event.target.value)">
+                    <option v-for="row in addresses" :key="row.id" :value="row.id">
+                      {{ row.label || row.address1 }} · {{ row.city }} {{ row.isDefault ? '(Predeterminada)' : '' }}
+                    </option>
+                    <option value="">+ Usar otra dirección</option>
+                  </select>
                 </label>
-                <label>Complemento <small>(opcional)</small>
-                  <input v-model.trim="deliveryForm.address2" placeholder="Apartamento, torre, etc." />
-                </label>
-                <label>Ciudad
-                  <input v-model.trim="deliveryForm.city" required placeholder="Bogotá" />
-                </label>
-                <label>Departamento
-                  <input v-model.trim="deliveryForm.state" required placeholder="Cundinamarca" />
-                </label>
-                <label>Código postal
-                  <input v-model.trim="deliveryForm.zip" required placeholder="110111" />
-                </label>
-                <label>País
-                  <input v-model.trim="deliveryForm.country" required />
-                </label>
+                <p v-if="selection">Los cambios que hagas aquí solo aplican a este pedido.</p>
+                <DeliveryFields v-model="deliveryForm" />
+                <template v-if="!selection && authStore.customerProfile">
+                  <label><input v-model="saveNew" type="checkbox" /> Guardar esta dirección al continuar</label>
+                  <div v-if="saveNew" class="field-grid">
+                    <label class="field-wide">Nombre de la dirección
+                      <input v-model.trim="label" required maxlength="80" placeholder="Casa, trabajo u otro" />
+                    </label>
+                  </div>
+                </template>
+                <p v-if="deliveryError" role="alert">{{ deliveryError }}</p>
+              </fieldset>
+              <div v-else class="field-grid">
+                <label class="field-wide">Dirección <input v-model.trim="deliveryForm.address1" required placeholder="Calle, carrera y número" /></label>
+                <label>Complemento (opcional) <input v-model.trim="deliveryForm.address2" placeholder="Apartamento, torre, etc." /></label>
+                <label>Departamento <input v-model.trim="deliveryForm.state" required /></label>
+                <label>Ciudad <input v-model.trim="deliveryForm.city" required /></label>
+                <label>Código postal <input v-model.trim="deliveryForm.zip" autocomplete="postal-code" maxlength="20" required /></label>
+                <label>País <input v-model.trim="deliveryForm.country" required /></label>
               </div>
               <div class="checkout-actions">
-                <button class="secondary-button" type="button" @click="step = 1">Atrás</button>
-                <button class="primary-button" type="submit">Continuar al pago</button>
+                <button class="secondary-button" type="button" :disabled="saving" @click="step = 1">Atrás</button>
+                <button class="primary-button" type="submit" :disabled="saving">Continuar al pago</button>
               </div>
             </form>
 
             <section v-else class="checkout-card">
               <h2>Pago</h2>
+              <p v-if="isLaCantina"><strong>Entrega para {{ deliveryForm.recipient }}</strong><br />
+                {{ [deliveryForm.address1, deliveryForm.address2, deliveryForm.neighborhood, deliveryForm.city].filter(Boolean).join(', ') }}
+              </p>
               <p>Selecciona cómo deseas pagar. El pedido se crea al confirmar.</p>
               <label class="payment-select">Método de pago
-                <select v-model="paymentMethod" :disabled="loadingMethods">
+                <select v-model="paymentMethod" :disabled="loadingMethods || checkoutLoading">
                   <option v-for="method in paymentMethods" :key="method.id" :value="method.type">
-                    {{ method.type.replaceAll('_', ' ') }}
+                    {{ methodNames[method.type] || method.type.replaceAll('_', ' ') }}
                   </option>
-                  <option v-if="!paymentMethods.length" value="bank_transfer">Transferencia bancaria</option>
+                  <option v-if="!paymentMethods.length" value="" disabled>{{ loadingMethods ? 'Cargando…' : 'Sin métodos disponibles' }}</option>
                 </select>
               </label>
+              <div v-if="nequi" class="nequi-info" aria-live="polite">
+                <span>Nequi de La Cantina</span>
+                <strong class="nequi-phone">{{ nequi.nequiNumber }}</strong>
+                <p>Confirma el pedido antes de transferir. Después, envía el comprobante y el número de pedido al WhatsApp <strong>{{ nequi.whatsappNumber }}</strong> para que validemos el pago y enviemos tus productos.</p>
+              </div>
+              <p v-if="paymentsStore.methodsError" class="form-error">{{ paymentsStore.methodsError }}</p>
               <p v-if="checkoutError" class="form-error">{{ checkoutError }}</p>
               <div class="checkout-actions">
-                <button class="secondary-button" type="button" @click="step = 2">Atrás</button>
-                <button class="primary-button" :disabled="checkoutLoading" type="button" @click="confirmOrder">
+                <button class="secondary-button" type="button"  :disabled="checkoutLoading" @click="step = 2">Atrás</button>
+                <button class="primary-button" :disabled="checkoutLoading || loadingMethods || !paymentMethod" type="button" @click="confirmOrder">
                   {{ checkoutLoading ? 'Creando pedido…' : 'Confirmar pedido' }}
                 </button>
               </div>
@@ -267,10 +349,13 @@ async function confirmOrder() {
 .checkout-card > p { margin: 0; color: var(--text-secondary); line-height: 1.5; }
 .account-email { font-size: 14px; }
 .checkout-alert { border-radius: 10px; padding: 11px 13px; background: var(--wine-wash); color: var(--text-brand-dark) !important; font-size: 13px; }
+.delivery-options { border:0; min-width:0; margin:0; padding:0; font-size:14px; }
+.delivery-options input[type=checkbox] { accent-color:var(--wine); }
+.delivery-options .field-grid { margin-top:14px; }
 .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 17px 12px; }
 .field-grid label, .payment-select { display: grid; gap: 7px; color: var(--text-secondary); font-size: 13px; }
-.field-grid input, .payment-select select { width: 100%; min-height: 46px; border: 1px solid #ccc8c4; border-radius: 999px; padding: 11px 14px; background: #fff; color: var(--text-primary); font: inherit; outline: none; }
-.field-grid input:focus, .payment-select select:focus { border-color: var(--wine); box-shadow: 0 0 0 3px rgba(179, 38, 30, .18); }
+.field-grid input, .field-grid select, .payment-select select { width: 100%; min-height: 46px; border: 1px solid #ccc8c4; border-radius: 999px; padding: 11px 14px; background: #fff; color: var(--text-primary); font: inherit; outline: none; }
+.field-grid input:focus, .field-grid select:focus, .payment-select select:focus { border-color: var(--wine); box-shadow: 0 0 0 3px rgba(179, 38, 30, .18); }
 .field-wide { grid-column: 1 / -1; }
 .field-grid small { font-size: 11px; }
 .primary-button, .secondary-button { min-height: 47px; padding: 12px 20px; border-radius: 999px; font: inherit; font-size: 14px; font-weight: 800; }
@@ -289,9 +374,17 @@ async function confirmOrder() {
 .summary-product b { font-size: 14px; }
 .summary-line { display: flex; justify-content: space-between; gap: 18px; color: var(--text-primary); font-size: 14px; }
 .summary-total { margin-top: 2px; padding-top: 15px; border-top: 1px solid #dedbd8; color: var(--text-primary); font-size: 20px; font-weight: 800; }
-.checkout-success { display: grid; justify-items: center; gap: 14px; padding: 90px 32px; text-align: center; }
+.checkout-success { display: grid; justify-items: center; gap: 14px; padding: 52px 20px 32px; text-align: center; }
 .checkout-success h2, .checkout-success p { margin: 0; }
 .checkout-success p { max-width: 420px; color: var(--text-secondary); line-height: 1.6; }
+.nequi-info { display: grid; gap: 8px; background: #f9f4fa; border: 1px solid #ebdeed; border-radius: 16px; padding: 18px; width: 100%; max-width: 460px; color: #351435; line-height: 1.5; }
+.nequi-info p { margin: 0; font-size: 14px; }
+.nequi-phone { font-size: 24px; letter-spacing: .04em; user-select: all; }
+.my-orders { color: var(--wine); font-weight: 700; }
+.pending { background: #fff2d6; color: #78510d; padding: 6px 12px; border-radius: 20px; font-size: 13px; }
+.whatsapp { background: #126746; color: white; border-radius: 28px; padding: 14px 26px; font-weight: 700; text-decoration: none; }
+.whatsapp:hover { background: #0b5035; }
+.checkout-success small { max-width: 340px; line-height: 1.5; }
 .success-mark { display: grid; width: 60px; height: 60px; place-items: center; border-radius: 50%; background: var(--wine); color: var(--text-on-dark); font-size: 32px; font-weight: 800; }
 @media (max-width: 800px) { .checkout-layer { padding: 0; } .checkout-modal { min-height: 100dvh; max-height: 100dvh; } .checkout-progress { padding: 20px 38px; gap: 4px; } .checkout-progress div { min-width: 74px; font-size: 10px; text-align: center; } .checkout-progress i { width: 10vw; } .checkout-content { grid-template-columns: 1fr; gap: 22px; padding: 28px 20px 40px; } .checkout-summary { padding-top: 0; } }
 @media (max-width: 480px) { .field-grid { grid-template-columns: 1fr; } .field-wide { grid-column: auto; } .checkout-progress { padding-left: 22px; padding-right: 48px; } .checkout-progress div { min-width: 65px; } .checkout-progress strong { max-width: 70px; } }

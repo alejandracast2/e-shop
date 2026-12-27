@@ -24,34 +24,34 @@ Plataforma de comercio electrónico multi-tenant. El repositorio incluye una API
 | `frontend-admin` | Nuxt 4 | Panel administrativo de referencia | `3000` |
 | `frontend-vue` | Vue 3 + Vite | Storefront básico/legado | `5173` |
 
-`frontend-admin2` reemplaza funcionalmente al panel Nuxt `frontend-admin`. Los servicios incluidos en `docker-compose.yml` levantan `backend`, `frontend-customer`, `frontend-admin` y `frontend-vue`; las aplicaciones Vite restantes se ejecutan de forma independiente.
-
-## Requisitos
-
-- Node.js `20.19+` o `22.12+` (requerido por los frontends Vite más recientes).
-- npm.
-- PostgreSQL 16, o Docker con Docker Compose.
+`frontend-admin2` reemplaza funcionalmente al panel Nuxt `frontend-admin`. Docker Compose inicia las tres interfaces actuales. La tabla indica los puertos habituales al ejecutar cada aplicación fuera de Docker.
 
 ## Inicio rápido con Docker
 
-1. Copia `.env.example` como `.env` y cambia, como mínimo, `DB_PASS` y `JWT_SECRET`.
-2. Levanta los servicios:
+Con Docker Desktop en ejecución, abre una terminal en la raíz del repositorio. Si aún no tienes un archivo `.env`, copia `.env.example` a `.env` y cambia `DB_PASS` y `JWT_SECRET` por valores privados. Conserva la contraseña original si ya existe un volumen de PostgreSQL.
 
 ```bash
-docker compose up --build
+docker compose up -d --build
+docker compose logs -f backend
 ```
 
-Servicios publicados:
+Cuando NestJS termine de iniciar, pulsa Ctrl+C para salir de los logs. Elige la tienda que quieres cargar en la sección de datos de demostración.
 
-- API: `http://localhost:4000`
-- Storefront Nuxt: `http://localhost:3000`
-- Admin Nuxt: `http://localhost:3001`
-- Storefront Vue básico: `http://localhost:3002`
-- PostgreSQL: `localhost:5432`
+| Servicio | Dirección |
+| --- | --- |
+| Tienda de bebidas | http://localhost:3000 |
+| Panel administrativo | http://localhost:3001 |
+| Panel de plataforma | http://localhost:3002 |
+| API | http://localhost:4000 |
+| PostgreSQL | localhost:5432 |
+
+Para incluir también las interfaces anteriores, ejecuta `docker compose --profile legacy up -d --build`. La tienda Nuxt usa el puerto 3010, el administrador Nuxt usa el 3011 y la tienda Vue anterior usa el 3012.
+
+Para detener todos los servicios y conservar la base de datos, ejecuta `docker compose --profile legacy down`.
 
 ## Desarrollo local
 
-Instala y ejecuta cada aplicación en una terminal diferente:
+Necesitas Node.js 20.19+ o 22.12+, npm y PostgreSQL 16. Instala y ejecuta cada aplicación en una terminal diferente:
 
 ```bash
 cd backend
@@ -79,6 +79,20 @@ npm run migration:run
 Las migraciones actuales agregan la autenticación de clientes y el sistema de banners.
 
 ### Datos de demostración
+
+#### La Cantina
+
+En el `.env` de la raíz agrega `VITE_STORE_SLUG=la-cantina` y conserva `DEFAULT_STORE_SLUG=default` para el catálogo de café. Aplica la configuración con `docker compose up -d --build`. Cuando NestJS termine de iniciar, ejecuta desde la raíz
+
+```bash
+docker compose exec backend npm run seed:licorera
+```
+
+La tienda de Bogotá incluye precios en COP, 14 productos, 21 presentaciones, existencias y cuatro pedidos ficticios. Incluye 8 categorías y 14 subcategorías. Si `la-cantina` ya existe, repite el comando para añadir las subcategorías y reclasificar solo los productos de muestra que siguen en su categoría original. Se conservan los pedidos, los precios y el inventario. Para volver al catálogo de café, quita `VITE_STORE_SLUG` y ejecuta `docker compose up -d`.
+
+Las cuentas de desarrollo son `admin@lacantina.example`, `owner@lacantina.example`, `staff@lacantina.example` y `platform@lacantina.example`. Todas usan `admin123`. Para ejecutar Vite fuera de Docker, define `VITE_STORE_SLUG=la-cantina` en los archivos `.env` de las interfaces.
+
+#### Café de Origen
 
 ```bash
 cd backend

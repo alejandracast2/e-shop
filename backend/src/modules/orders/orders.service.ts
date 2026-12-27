@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { RequestContextService } from '../tenancy/request-context.service';
@@ -42,7 +42,11 @@ export class OrdersService {
       (sum, item) => sum + item.unitPrice * item.quantity,
       0,
     );
-    const total = subtotal;
+    const shippingAmount =
+      this.requestContext.storeSlug === 'la-cantina' && subtotal > 0 && subtotal < 180000
+        ? 11000
+        : 0;
+    const total = subtotal + shippingAmount;
 
     const order = this.orderRepository.create({
       tenantId: params.context.tenantId,
@@ -56,7 +60,7 @@ export class OrdersService {
       currency: params.cart.currency,
       subtotalAmount: subtotal,
       discountAmount: 0,
-      shippingAmount: 0,
+      shippingAmount,
       taxAmount: 0,
       totalAmount: total,
     });
@@ -136,22 +140,43 @@ export class OrdersService {
     return order;
   }
 
-  async getOrderByNumber(orderNumber: number, email?: string) {
-    const context = this.getContext();
-    const order = await this.orderRepository.findOne({
-      where: {
-        orderNumber,
-        tenantId: context.tenantId,
-        storeId: context.storeId,
+  private customerOrderFilter() {
+    const userId = this.requestContext.user?.id;
+    if (!userId) throw new UnauthorizedException();
+    const scope = this.getContext();
+    return { ...scope, customer: { ...scope, userId } };
+  }
+
+  async listMyOrders(page: number) {
+    const pageSize = 10;
+    if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(page * pageSize)) {
+      throw new BadRequestException('Página inválida.');
+    }
+    const [orders, total] = await this.orderRepository.findAndCount({
+      where: this.customerOrderFilter(),
+      relations: { items: true },
+      select: {
+        id: true, orderNumber: true, createdAt: true, currency: true,
+        status: true, paymentStatus: true, fulfillmentStatus: true,
+        subtotalAmount: true, shippingAmount: true, discountAmount: true,
+        taxAmount: true, totalAmount: true,
+        items: {
+          id: true, titleSnapshot: true, quantity: true, unitPrice: true, totalPrice: true,
+        },
       },
-      relations: { items: true, addresses: true, customer: true },
+      order: { createdAt: 'DESC', orderNumber: 'DESC' },
+      take: pageSize,
+      skip: (page - 1) * pageSize,
     });
-    if (!order) {
-      throw new NotFoundException('Order not found');
-    }
-    if (email && order.customer?.email && order.customer.email !== email) {
-      throw new NotFoundException('Order not found');
-    }
+    return { orders, total, page, pageSize };
+  }
+
+  async getOrderByNumber(orderNumber: number) {
+    const order = await this.orderRepository.findOne({
+      where: { ...this.customerOrderFilter(), orderNumber },
+      relations: { items: true, addresses: true },
+    });
+    if (!order) throw new NotFoundException('Pedido no encontrado.');
     return order;
   }
 

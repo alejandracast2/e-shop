@@ -1,10 +1,12 @@
 <script setup>
+import { useRouter } from 'vue-router'
 import { computed, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 
 import { useStorefrontCatalogStore } from '../../stores/storefrontCatalog'
 import { useStorefrontCategoriesStore } from '../../stores/storefrontCategories'
 
+const router = useRouter()
 const categoriesStore = useStorefrontCategoriesStore()
 const catalogStore = useStorefrontCatalogStore()
 
@@ -20,7 +22,7 @@ onMounted(() => {
 })
 
 function selectCategory(categoryId) {
-  catalogStore.selectCategory(categoryId)
+  router.push({ name: 'products', query: { category: categoryId } })
 }
 
 function initialsFor(name) {
@@ -52,7 +54,7 @@ function initialsFor(name) {
             <span v-else>{{ initialsFor(category.name) }}</span>
           </div>
           <div class="cname">{{ category.name }}</div>
-          <div class="ccount">{{ category.childrenCount }} subcategorias</div>
+          <div class="ccount">{{ category.childrenCount }} {{ category.childrenCount === 1 ? 'subcategoría' : 'subcategorías' }}</div>
         </div>
       </div>
     </div>

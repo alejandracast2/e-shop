@@ -19,7 +19,7 @@ npm run dev
 - `/product/:slug` Detalle de producto.
 - `/cart` Carrito y resumen.
 - `/checkout` Checkout y confirmacion de pago offline.
-- `/orders` Consulta de pedido por numero + email.
+- `/orders` Consulta de pedido por número con sesión de cliente.
 
 ## Flujo de compra
 1. El usuario filtra por categoria o busca productos (`GET /storefront/categories`, `GET /storefront/products`).
@@ -36,7 +36,7 @@ Todas las llamadas storefront agregan `x-store-slug` para resolver el store.
 - **Catalogo + filtros**: categorias desde `/storefront/categories` y query `search`/`category` en `/storefront/products`.
 - **Checkout**: seleccion de metodo de pago, envio de datos de cliente y direccion.
 - **Pago offline**: envio de URL de comprobante y metadata (banco/fecha).
-- **Consulta de pedido**: `/storefront/orders/:orderNumber` con query opcional `email`.
+- **Consulta de pedido**: `/storefront/orders/:orderNumber` con sesión de cliente.
 
 ## Componentes clave
 - `components/SiteHeader.vue`: navegacion y contador de carrito.

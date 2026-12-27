@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { storeToRefs } from 'pinia'
 
 import ProductCatalogGrid from '../components/storefront/ProductCatalogGrid.vue'
@@ -19,6 +20,16 @@ const { loading: cartLoading, cartItems } = storeToRefs(cartStore)
 const { activeCategoryId, debouncedSearch, sortKey } = storeToRefs(catalogStore)
 const { catalogProducts, loadingProducts, productsError } = storeToRefs(productsStore)
 
+const route = useRoute()
+const selectedProductId = computed(() => route.query.product || '')
+watch(() => route.query, (query, previous) => {
+  if (route.name !== 'products') return
+  catalogStore.selectCategory(query.category || '')
+  if (previous?.product && !query.product && catalogStore.searchQuery) return
+  catalogStore.setSearchQuery('')
+  catalogStore.debouncedSearch = ''
+}, { immediate: true })
+
 const sortOptions = [
   { id: 'featured', label: 'Destacados' },
   { id: 'price-asc', label: 'Precio menor' },
@@ -31,6 +42,7 @@ const activeCategoryName = computed(() =>
 )
 
 const sortedProducts = computed(() => {
+  if (selectedProductId.value) return catalogProducts.value.filter(item => item.id === selectedProductId.value)
   const list = [...catalogProducts.value]
 
   if (sortKey.value === 'price-asc') {
@@ -64,7 +76,6 @@ function handleSortChange(event) {
 }
 
 async function handleAddToCart({ product, quantity }) {
-  console.log('Adding product to cart:', product, 'Quantity:', quantity)
   const nextCart = await cartStore.addProductToCart(product, quantity)
 
   if (nextCart?.id) {
@@ -78,11 +89,12 @@ async function handleAddToCart({ product, quantity }) {
   <section class="catalog" id="catalogo">
     <div class="catalog-header">
       <div>
-        <p class="eyebrow">Catalogo conectado</p>
-        <h2>{{ activeCategoryName }}</h2>
+        <p class="eyebrow">La bodega</p>
+        <h2>{{ selectedProductId ? 'Producto destacado' : activeCategoryName }}</h2>
       </div>
 
-      <label class="sort-control">
+      <RouterLink v-if="selectedProductId" to="/products">Ver todo el catálogo</RouterLink>
+      <label v-else class="sort-control">
         <span>Ordenar por</span>
         <select
           :value="sortKey"

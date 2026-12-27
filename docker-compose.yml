@@ -1,6 +1,18 @@
+x-vite: &vite
+  environment: &vite-env
+    VITE_API_URL: http://localhost:4000
+    VITE_STORE_SLUG: ${VITE_STORE_SLUG:-${DEFAULT_STORE_SLUG:-default}}
+  depends_on:
+    - backend
+
 services:
   db:
     image: postgres:16-alpine
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 3s
+      timeout: 3s
+      retries: 20
     container_name: eshop-postgres
     restart: unless-stopped
     environment:
@@ -25,24 +37,62 @@ services:
       DB_PASS: ${DB_PASS}
       DB_NAME: ${DB_NAME}
       NODE_ENV: development
-      CORS_ORIGIN: http://localhost:3000,http://localhost:3001,http://localhost:3002
+      CORS_ORIGIN: http://localhost:3000,http://localhost:3001,http://localhost:3002,http://localhost:3010,http://localhost:3011,http://localhost:3012
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       JWT_SECRET: ${JWT_SECRET}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN}
       DEFAULT_STORE_SLUG: ${DEFAULT_STORE_SLUG}
       PORT: ${PORT}
     volumes:
-    
       - ./backend:/app
       - /app/node_modules
     depends_on:
-      - db
+      db:
+        condition: service_healthy
+
+  frontend-drink:
+    <<: *vite
+    environment:
+      <<: *vite-env
+      VITE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+    build:
+      context: ./frontend-drink
+      dockerfile: ../Dockerfile.vite
+    ports:
+      - "3000:5173"
+    volumes:
+      - ./frontend-drink:/app
+      - /app/node_modules
+
+  frontend-admin2:
+    <<: *vite
+    build:
+      context: ./frontend-admin2
+      dockerfile: ../Dockerfile.vite
+    ports:
+      - "3001:5173"
+    volumes:
+      - ./frontend-admin2:/app
+      - /app/node_modules
+
+  frontend-platform:
+    <<: *vite
+    build:
+      context: ./frontend-platform
+      dockerfile: ../Dockerfile.vite
+    ports:
+      - "3002:5173"
+    volumes:
+      - ./frontend-platform:/app
+      - /app/node_modules
 
   frontend-customer:
+    profiles: [legacy]
     build: ./frontend-customer
     container_name: eshop-customer
     command: npm run dev
     ports:
-      - "3000:3000"
+      - "3010:3000"
     environment:
       NUXT_PUBLIC_API_URL: http://localhost:4000
       NUXT_PUBLIC_STORE_SLUG: ${DEFAULT_STORE_SLUG}
@@ -54,11 +104,12 @@ services:
       - backend
 
   frontend-admin:
+    profiles: [legacy]
     build: ./frontend-admin
     container_name: eshop-admin
     command: npm run dev
     ports:
-      - "3001:3000"
+      - "3011:3000"
     environment:
       NUXT_PUBLIC_API_URL: http://localhost:4000
       NUXT_PUBLIC_STORE_SLUG: ${DEFAULT_STORE_SLUG}
@@ -70,11 +121,12 @@ services:
       - backend
 
   frontend-vue:
+    profiles: [legacy]
     build: ./frontend-vue
     container_name: eshop-vue
     command: npm run dev -- --host 0.0.0.0 --port 3002
     ports:
-      - "3002:3002"
+      - "3012:3002"
     environment:
       VITE_API_URL: http://localhost:4000
       NODE_ENV: development

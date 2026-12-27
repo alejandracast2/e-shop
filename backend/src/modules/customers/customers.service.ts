@@ -1,3 +1,4 @@
+import { SavedAddressDto, validateDelivery } from './dto/address.dto';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -126,6 +127,55 @@ export class CustomersService {
       age -= 1;
     }
     return age >= 18;
+  }
+
+  async changeAddress(change:
+    | { action: 'save'; id?: string; dto: SavedAddressDto }
+    | { action: 'default' | 'remove'; id: string }
+  ) {
+    const userId = this.requestContext.user?.id;
+    if (!userId || this.requestContext.storeSlug !== 'la-cantina') {
+      throw new NotFoundException('Cuenta no disponible.');
+    }
+    const context = this.resolveContext();
+    // Serialize changes per customer, including concurrent first addresses.
+    return this.customerRepository.manager.transaction(async manager => {
+      const customer = await manager.findOne(Customer, {
+        where: { ...context, userId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!customer) throw new NotFoundException('Cuenta no disponible.');
+      const repo = manager.getRepository(CustomerAddress);
+      const where = { customerId: customer.id };
+      const list = () => repo.find({ where, order: { isDefault: 'DESC', createdAt: 'DESC' } });
+      const rows = await list();
+      const current = rows.find(row => row.id === change.id);
+      if (change.id && !current) throw new NotFoundException('Dirección no encontrada.');
+
+      let id = change.id;
+      if (change.action === 'save') {
+        const dto = change.dto;
+        validateDelivery(dto, this.requestContext.storeSlug);
+        const { recipient, phone, neighborhood, instructions } = dto;
+        const isDefault = !!(current?.isDefault || dto.isDefault || !rows.some(row => row.isDefault));
+        if (isDefault) await repo.update({ ...where, isDefault: true }, { isDefault: false });
+        const saved = await repo.save(repo.create({
+          ...where, id: current?.id, isDefault, label: dto.label.trim(),
+          address1: dto.address1.trim(), address2: dto.address2?.trim() || null,
+          city: dto.city, state: dto.state, country: dto.country, zip: dto.zip?.trim() ?? '',
+          extraJson: { recipient, phone, neighborhood, instructions },
+        }));
+        id = saved.id;
+      } else if (current && change.action === 'remove') {
+        await repo.softDelete({ ...where, id: current.id });
+        const next = rows.find(row => row.id !== current.id);
+        if (current.isDefault && next) await repo.update({ ...where, id: next.id }, { isDefault: true });
+      } else if (current) {
+        await repo.update({ ...where, isDefault: true }, { isDefault: false });
+        await repo.update({ ...where, id: current.id }, { isDefault: true });
+      }
+      return { addresses: await list(), id };
+    });
   }
 
   async addAddress(

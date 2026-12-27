@@ -4,6 +4,7 @@ import { REQUEST } from '@nestjs/core';
 export type RequestContextData = {
   tenantId?: string;
   storeId?: string;
+  storeSlug?: string;
   isExplicitStoreContext?: boolean;
   user?: { id: string; email: string; roles?: Array<{ role: string; tenantId?: string; storeId?: string }> };
 };
@@ -14,6 +15,10 @@ export class RequestContextService {
 
   get tenantId() {
     return this.request.context?.tenantId;
+  }
+
+  get storeSlug() {
+    return this.request.context?.storeSlug;
   }
 
   get storeId() {

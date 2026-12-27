@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRouter } from 'vue-router'
 
+import { storefrontEnvironment } from '../lib/storefrontApi'
 import { useStorefrontCartStore } from '../stores/storefrontCart'
 import { useStorefrontCatalogStore } from '../stores/storefrontCatalog'
 import { useStorefrontCategoriesStore } from '../stores/storefrontCategories'
@@ -53,6 +54,7 @@ function hasChildren(category) {
 }
 
 function handleInput(event) {
+  if (router.currentRoute.value.query.product) router.replace({ name: 'products' })
   catalogStore.setSearchQuery(event.target.value)
 }
 
@@ -65,8 +67,7 @@ function clearCategoryPreview() {
 }
 
 function selectCategory(categoryId) {
-  router.push({ name: 'products' })
-  catalogStore.selectCategory(categoryId)
+  router.push({ name: 'products', query: categoryId ? { category: categoryId } : {} })
   previewCategoryId.value = ''
 }
 
@@ -82,6 +83,17 @@ function toggleAccountMenu() {
 function openAccountDetails() {
   accountMenuOpen.value = false
   router.push({ name: 'account' })
+}
+
+function openAddresses() {
+  if (storefrontEnvironment.storeSlug !== 'la-cantina') return showUnavailableAccountOption()
+  accountMenuOpen.value = false
+  router.push({ name: 'addresses' })
+}
+
+function openOrders() {
+  accountMenuOpen.value = false
+  router.push({ name: 'orders' })
 }
 
 function openFavorites() {
@@ -139,7 +151,8 @@ function closeAccountMenuOnOutsideClick(event) {
           </svg>
           <div>
             <div class="lbl">Envío a</div>
-            <b>Bogotá D.C.</b>
+            <b v-if="storefrontEnvironment.storeSlug === 'la-cantina'" title="Bucaramanga y Floridablanca">Santander</b>
+            <b v-else>Bogotá D.C.</b>
           </div>
         </div>
         <button class="icon-btn" title="Notificaciones">
@@ -196,7 +209,7 @@ function closeAccountMenuOnOutsideClick(event) {
                 <span>Mi perfil</span>
                 <svg class="account-menu__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
               </button>
-              <button class="account-menu__item" role="menuitem" type="button" @click="showUnavailableAccountOption">
+              <button class="account-menu__item" role="menuitem" type="button" @click="openOrders">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
                   <path d="m4 7 8-4 8 4-8 4-8-4Z" />
                   <path d="M4 7v10l8 4 8-4V7M12 11v10" />
@@ -214,7 +227,7 @@ function closeAccountMenuOnOutsideClick(event) {
                 <span>Mi carrito</span>
                 <span v-if="cartCount" class="account-menu__count">{{ cartCount }}</span>
               </button>
-              <button class="account-menu__item" role="menuitem" type="button" @click="showUnavailableAccountOption">
+              <button class="account-menu__item" role="menuitem" type="button" @click="openAddresses">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.5" /></svg>
                 <span>Mis direcciones</span>
                 <svg class="account-menu__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
@@ -289,7 +302,7 @@ function closeAccountMenuOnOutsideClick(event) {
             </li>
           </ul>
           <div class="submenu-list submenu-meta">
-            <a class="submenu-link" href="#">Ver todos</a>
+            <button class="submenu-link" type="button" @click="selectCategory(currentPreviewCategory.id)">Ver todos</button>
           </div>
         </div>
       </div>

@@ -24,6 +24,16 @@ const router = createRouter({
       component: favorites,
     },
     {
+      path: "/account/addresses",
+      name: "addresses",
+      component: account,
+    },
+    {
+      path: "/account/orders",
+      name: "orders",
+      component: account,
+    },
+    {
       path: "/account",
       name: "account",
       component: account,

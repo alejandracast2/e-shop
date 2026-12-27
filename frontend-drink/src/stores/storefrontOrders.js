@@ -7,32 +7,23 @@ export const useStorefrontOrdersStore = defineStore('storefrontOrders', () => {
   const order = ref(null)
   const loading = ref(false)
   const error = ref('')
-  const lastLookup = ref({
-    orderNumber: '',
-    email: '',
-  })
 
-  async function loadOrder(orderNumber, options = {}) {
+  function loadHistory(page = 1) {
+    return storefrontRequest('/storefront/orders', { query: { page } })
+  }
+
+  async function loadOrder(orderNumber) {
     if (!orderNumber) {
-      error.value = 'Order number is required.'
+      error.value = 'Ingresa el número de pedido.'
       order.value = null
       return null
     }
 
     loading.value = true
     error.value = ''
-    lastLookup.value = {
-      orderNumber: String(orderNumber),
-      email: options.email ?? '',
-    }
 
     try {
-      const data = await storefrontRequest(`/storefront/orders/${orderNumber}`, {
-        query: {
-          email: options.email || undefined,
-        },
-      })
-
+      const data = await storefrontRequest(`/storefront/orders/${orderNumber}`)
       order.value = data ?? null
       return order.value
     } catch (requestError) {
@@ -49,17 +40,13 @@ export const useStorefrontOrdersStore = defineStore('storefrontOrders', () => {
   function resetOrder() {
     order.value = null
     error.value = ''
-    lastLookup.value = {
-      orderNumber: '',
-      email: '',
-    }
   }
 
   return {
     order,
     loading,
     error,
-    lastLookup,
+    loadHistory,
     loadOrder,
     resetOrder,
   }

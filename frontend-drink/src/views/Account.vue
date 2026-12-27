@@ -1,7 +1,10 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
-import { useRouter } from 'vue-router'
+import AddressBook from '../components/storefront/AddressBook.vue'
+import { storefrontEnvironment } from '../lib/storefrontApi'
+import OrderHistory from '../components/storefront/OrderHistory.vue'
+import { useRoute, useRouter } from 'vue-router'
 
 import { useStorefrontAuthStore } from '../stores/storefrontAuth'
 import { useStorefrontCartStore } from '../stores/storefrontCart'
@@ -9,6 +12,10 @@ import { useStorefrontFavoritesStore } from '../stores/storefrontFavorites'
 import { useStorefrontUiStore } from '../stores/storefrontUi'
 
 const router = useRouter()
+const route = useRoute()
+const isLaCantina = storefrontEnvironment.storeSlug === 'la-cantina'
+const showingAddresses = computed(() => isLaCantina && route.name === 'addresses')
+const showingOrders = computed(() => route.name === 'orders')
 const authStore = useStorefrontAuthStore()
 const cartStore = useStorefrontCartStore()
 const favoritesStore = useStorefrontFavoritesStore()
@@ -85,6 +92,10 @@ async function signOut() {
   router.push({ name: 'home' })
 }
 
+watch(isAuthenticated, (active) => {
+  if (ready.value && !active) router.replace({ name: 'home' })
+})
+
 onMounted(async () => {
   await authStore.restoreSession()
   if (!isAuthenticated.value) {
@@ -99,16 +110,20 @@ onMounted(async () => {
 </script>
 
 <template>
-  <main v-if="ready" class="account-view">
+  <main v-if="ready && isAuthenticated" class="account-view">
     <div class="account-layout">
       <header class="account-intro">
         <p class="breadcrumb">
           <span>Inicio</span>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
-          <span>Mi perfil</span>
+          <span>{{ showingAddresses ? 'Mis direcciones' : showingOrders ? 'Mis pedidos' : 'Mi perfil' }}</span>
         </p>
-        <h1 id="profile-title">Mi <em>perfil</em></h1>
-        <p>Administra tu información personal y preferencias</p>
+        <h1 v-if="showingOrders" id="profile-title">Mis <em>pedidos</em></h1>
+        <h1 v-else-if="showingAddresses" id="profile-title">Mis <em>direcciones</em></h1>
+        <h1 v-else id="profile-title">Mi <em>perfil</em></h1>
+        <p v-if="showingOrders">Consulta el estado de tus compras y el detalle de cada pedido.</p>
+        <p v-else-if="showingAddresses">Entregamos en Bucaramanga y Floridablanca, Santander.</p>
+        <p v-else>Administra tu información personal y preferencias</p>
       </header>
 
       <div class="account-body">
@@ -124,11 +139,13 @@ onMounted(async () => {
           </div>
 
           <nav class="account-navigation">
-            <button class="account-nav-link active" type="button" aria-current="page">
+            <button class="account-nav-link" type="button" :class="{ active: !showingOrders && !showingAddresses }"
+              :aria-current="!showingOrders && !showingAddresses ? 'page' : undefined" @click="router.push({ name: 'account' })">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="8" r="3.5" /><path d="M5 21a7 7 0 0 1 14 0" /></svg>
               <span>Mi perfil</span>
             </button>
-            <button class="account-nav-link" type="button" @click="showUnavailableSection">
+            <button class="account-nav-link" type="button" :class="{ active: showingOrders }"
+              :aria-current="showingOrders ? 'page' : undefined" @click="router.push({ name: 'orders' })">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m4 7 8-4 8 4-8 4-8-4Z" /><path d="M4 7v10l8 4 8-4V7M12 11v10" /></svg>
               <span>Mis pedidos</span>
               <svg class="nav-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
@@ -143,7 +160,9 @@ onMounted(async () => {
               <span>Mi carrito</span>
               <span v-if="cartCount" class="nav-count">{{ cartCount }}</span>
             </button>
-            <button class="account-nav-link" type="button" @click="showUnavailableSection">
+            <button class="account-nav-link" type="button" :class="{ active: showingAddresses }"
+              :aria-current="showingAddresses ? 'page' : undefined"
+              @click="isLaCantina ? router.push({ name: 'addresses' }) : showUnavailableSection()">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.5" /></svg>
               <span>Mis direcciones</span>
               <svg class="nav-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
@@ -175,7 +194,9 @@ onMounted(async () => {
           </button>
         </aside>
 
-        <section class="profile-content" aria-labelledby="profile-title">
+        <OrderHistory v-if="showingOrders" :key="user.id" />
+        <AddressBook v-else-if="showingAddresses" :key="user.id" />
+        <section v-else class="profile-content" aria-labelledby="profile-title">
           <template v-if="!editing">
             <section class="account-card" aria-labelledby="personal-information-title">
               <div class="card-heading">

@@ -46,6 +46,10 @@ const stockHint = computed(() =>
     : 'Puedes editar los datos del producto, pero no el stock porque tu rol no administra inventario.',
 )
 
+// Al reclasificar, evita reenviar el stock disponible como existencia física.
+const otherFields = () => JSON.stringify({ ...form, categoryId: undefined })
+let initialFields = ''
+
 const applyProductToForm = (value) => {
   if (!value) return
 
@@ -63,6 +67,7 @@ const applyProductToForm = (value) => {
   form.price = Number(variant.price || 0)
   form.stock = Number(variant.availableStock || 0)
   form.status = value.status || 'active'
+  initialFields = otherFields()
 }
 
 const loadDependencies = async () => {
@@ -109,6 +114,16 @@ const updateProduct = async () => {
   successMessage.value = ''
 
   try {
+    if (form.categoryId && form.categoryId !== product.value?.category?.id && otherFields() === initialFields) {
+      await admin.authorizedRequest(`/admin/products/${route.params.id}`, {
+        method: 'PATCH',
+        body: { categoryId: form.categoryId },
+      })
+      await loadProduct()
+      if (!errorMessage.value) successMessage.value = 'Categoria actualizada.'
+      return
+    }
+
     await admin.authorizedRequest(`/admin/products/${route.params.id}`, {
       method: 'PATCH',
       body: {

@@ -9,6 +9,7 @@ declare module 'express-serve-static-core' {
     context?: {
       tenantId?: string;
       storeId?: string;
+      storeSlug?: string;
       isExplicitStoreContext?: boolean;
       user?: { id: string; email: string; roles?: Array<{ role: string; tenantId?: string; storeId?: string }> };
     };
@@ -53,6 +54,7 @@ export class TenancyMiddleware implements NestMiddleware {
     if (store) {
       req.context.tenantId = store.tenantId;
       req.context.storeId = store.id;
+      req.context.storeSlug = store.slug;
       req.context.isExplicitStoreContext = isExplicitStoreContext;
     } else if (tenantIdHeader) {
       req.context.tenantId = tenantIdHeader;

@@ -3,35 +3,28 @@
     <div class="footer-grid">
       <section class="footer-brand">
         <p class="eyebrow">La Cantina</p>
-        <h2>Una portada nueva para tu storefront</h2>
-        <p>
-          Este frontend ya no depende del HTML estatico. Ahora vive como una interfaz Vue
-          mantenible, conectada a categorias, productos y carrito reales.
-        </p>
+        <h2>La selección de la casa</h2>
+        <p>Explora nuestras bebidas y encuentra tu próxima botella.</p>
       </section>
-
       <section>
-        <h3>Navegacion</h3>
+        <h3>Tienda</h3>
         <ul>
-          <li><a href="#top">Inicio</a></li>
-          <li><a href="#catalogo">Catalogo</a></li>
-          <li><a href="#top">Categorias</a></li>
+          <li><RouterLink to="/">Inicio</RouterLink></li>
+          <li><RouterLink to="/products">Catálogo</RouterLink></li>
+          <li><RouterLink to="/favorites">Favoritos</RouterLink></li>
         </ul>
       </section>
-
       <section>
-        <h3>Infraestructura</h3>
+        <h3>Mi cuenta</h3>
         <ul>
-          <li>Vue 3 + Vite</li>
-          <li>Pinia para storefront</li>
-          <li>Backend NestJS multi-store</li>
+          <li><RouterLink to="/account">Mi perfil</RouterLink></li>
+          <li><RouterLink to="/account/orders">Mis pedidos</RouterLink></li>
         </ul>
       </section>
     </div>
-
     <div class="footer-bottom">
-      <span>Frontend Drink · La Cantina</span>
-      <span>Integrado con API storefront</span>
+      <span>La Cantina</span>
+      <span>Venta exclusiva para mayores de edad · Consume con moderación</span>
     </div>
   </footer>
 </template>

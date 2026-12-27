@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 import { RequestContextService } from '../tenancy/request-context.service';
+import { OrderItem } from '../orders/entities/order-item.entity';
 import { Category } from './entities/category.entity';
 import { AttributeDefinition } from './entities/attribute-definition.entity';
 import { AttributeOption } from './entities/attribute-option.entity';
@@ -397,6 +398,25 @@ export class CatalogService {
     await this.attachAvailability({ tenantId, storeId }, [product]);
     this.sortProductImages([product]);
     return product;
+  }
+
+  async bestSellerIds() {
+    const scope = this.getContext();
+    const rows = await this.dataSource.getRepository(OrderItem).createQueryBuilder('line')
+      .innerJoin('line.order', 'sale')
+      .innerJoin(ProductVariant, 'v', 'v.id = line.variantId')
+      .innerJoin('v.product', 'p')
+      .where('sale.tenantId = :tenantId AND sale.storeId = :storeId', scope)
+      .andWhere('p.tenantId = :tenantId AND p.storeId = :storeId')
+      .andWhere("p.status = 'active' AND sale.paymentStatus = 'paid'")
+      .andWhere("sale.status NOT IN ('cancelled', 'refunded')")
+      .select('p.id', 'id')
+      .groupBy('p.id')
+      .orderBy('SUM(line.quantity)', 'DESC')
+      .addOrderBy('p.id', 'ASC')
+      .limit(4)
+      .getRawMany<{ id: string }>();
+    return rows.map(row => row.id);
   }
 
   async listStorefrontProducts(params: { search?: string; categoryId?: string }) {

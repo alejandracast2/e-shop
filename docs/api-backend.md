@@ -172,7 +172,8 @@ En `PATCH`, omitir `images` conserva las imagenes actuales; enviar `images: []` 
 - `POST /storefront/cart/items`
 - `PATCH /storefront/cart/items/:id`
 - `POST /storefront/checkout/confirm`
-- `GET /storefront/orders/:orderNumber`
+- `GET /storefront/orders?page=1` devuelve los pedidos del cliente autenticado en la tienda activa, en páginas de 10 y del más reciente al más antiguo.
+- `GET /storefront/orders/:orderNumber` requiere la misma sesión de cliente y solo devuelve pedidos propios.
 - `GET /storefront/payments/methods`
 - `POST /storefront/payments/:intentId/proof`
 

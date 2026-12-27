@@ -10,6 +10,11 @@ export class CatalogStorefrontController {
     return this.catalogService.listStorefrontCategories();
   }
 
+  @Get('best-sellers')
+  bestSellers() {
+    return this.catalogService.bestSellerIds();
+  }
+
   @Get('products')
   listProducts(
     @Query('search') search?: string,

@@ -1,3 +1,4 @@
+import { validateDelivery } from '../customers/dto/address.dto';
 import { BadRequestException, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -27,6 +28,12 @@ export class CheckoutService {
 
   async confirmCheckout(dto: CheckoutConfirmDto) {
     const context = this.getContext();
+    const address = dto.shippingAddress;
+    validateDelivery(address, this.requestContext.storeSlug);
+    if (this.requestContext.storeSlug !== 'la-cantina' && dto.billingAddress && dto.billingAddress.zip == null) {
+      throw new BadRequestException('El código postal es obligatorio.');
+    }
+
     const cart = await this.cartsService.getCart(dto.cartId);
     if (cart.status !== 'active') {
       throw new BadRequestException('Cart not active');
@@ -49,14 +56,18 @@ export class CheckoutService {
       );
     }
 
-    await this.customersService.addAddress(customer.id, {
-      address1: dto.shippingAddress.address1,
-      address2: dto.shippingAddress.address2,
-      city: dto.shippingAddress.city,
-      state: dto.shippingAddress.state,
-      zip: dto.shippingAddress.zip,
-      country: dto.shippingAddress.country,
-    });
+    const method = await this.paymentsService.requireMethod(dto.paymentMethod ?? 'bank_transfer');
+
+    if (this.requestContext.storeSlug !== 'la-cantina') {
+      await this.customersService.addAddress(customer.id, {
+        address1: dto.shippingAddress.address1,
+        address2: dto.shippingAddress.address2,
+        city: dto.shippingAddress.city,
+        state: dto.shippingAddress.state,
+        zip: address.zip ?? '',
+        country: dto.shippingAddress.country,
+      });
+    }
 
     const shippingAddress: Record<string, unknown> = { ...dto.shippingAddress };
     const billingAddress: Record<string, unknown> | null = dto.billingAddress
@@ -86,7 +97,7 @@ export class CheckoutService {
       orderId: order.id,
       amount: order.totalAmount,
       currency: order.currency,
-      methodType: dto.paymentMethod ?? 'bank_transfer',
+      method,
       context,
     });
 
