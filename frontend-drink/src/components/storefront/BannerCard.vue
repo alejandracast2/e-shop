@@ -4,6 +4,13 @@ import { storefrontEnvironment, buildStorefrontHeaders } from '../../lib/storefr
 
 const props = defineProps({ banner: { type: Object, required: true } })
 const failed = ref(false)
+const optimizedMobile = computed(() => {
+  const image = props.banner.mobileImageUrl
+  if (['/banners/blancos-celular.jpg', '/banners/vinos-celular.jpg'].includes(image)) {
+    return image.replace('.jpg', '.webp')
+  }
+  return ''
+})
 const internal = computed(() => props.banner.ctaUrl?.startsWith('/'))
 const component = computed(() => !props.banner.ctaUrl ? 'article' : internal.value ? 'RouterLink' : 'a')
 watch(() => props.banner.id, () => { failed.value = false })
@@ -20,8 +27,9 @@ function trackClick() {
     :to="internal ? banner.ctaUrl : undefined" :href="!internal && banner.ctaUrl || undefined"
     @click="trackClick">
     <picture v-if="!failed">
+      <source v-if="optimizedMobile" media="(max-width: 720px)" type="image/webp" :srcset="optimizedMobile">
       <source v-if="banner.mobileImageUrl" media="(max-width: 720px)" :srcset="banner.mobileImageUrl">
-      <img :src="banner.imageUrl" :alt="banner.altText || (banner.imageOnly ? banner.title : '')" @error="failed = true">
+      <img :loading="banner.placement === 'main' ? 'eager' : 'lazy'" decoding="async" :src="banner.imageUrl" :alt="banner.altText || (banner.imageOnly ? banner.title : '')" @error="failed = true">
     </picture>
     <div v-if="!banner.imageOnly || failed" class="copy">
       <h2>{{ banner.title }}</h2>

@@ -111,4 +111,13 @@ button:hover { text-decoration:underline }
 input:not([type=checkbox]) { display:block; width:100%; box-sizing:border-box; border:1px solid #ccc8c4; padding:12px; border-radius:12px; margin-top:7px; font:inherit }
 input { accent-color:var(--wine) }
 [role=alert] { color:var(--wine) }
+
+@media(max-width:760px){
+  .book,.card { min-width:0 }
+  .card { padding:16px }
+  .actions { gap:6px 12px }
+  button { min-height:44px; padding-inline:2px }
+  .main { width:100% }
+}
+
 </style>

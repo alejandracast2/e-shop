@@ -78,6 +78,24 @@ function resumeAutoplay() {
   startAutoplay()
 }
 
+let touchStart
+function beginSwipe(event) {
+  touchStart = event.touches.length === 1 ? event.touches[0] : null
+  stopAutoplay()
+}
+
+function endSwipe(event) {
+  if (touchStart && hasMultipleBanners.value) {
+    const dx = event.changedTouches[0].clientX - touchStart.clientX
+    const dy = event.changedTouches[0].clientY - touchStart.clientY
+    if (event.changedTouches.length === 1 && Math.abs(dx) > 44 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      if (event.cancelable) event.preventDefault()
+      setActiveBanner(activeIndex.value + (dx < 0 ? 1 : -1))
+    }
+  }
+  touchStart = null
+  resumeAutoplay()
+}
 </script>
 
 <template>
@@ -86,7 +104,8 @@ function resumeAutoplay() {
     class="store-banner-carousel"
     aria-roledescription="carrusel"
     aria-label="Promociones destacadas"
-    @mouseenter="pauseAutoplay"
+    @touchstart.passive="beginSwipe" @touchend="endSwipe" @touchcancel="resumeAutoplay"
+    @pointerenter="$event.pointerType === 'mouse' && pauseAutoplay()"
     @mouseleave="resumeAutoplay"
     @focusin="pauseAutoplay"
     @focusout="resumeAutoplay"
@@ -224,4 +243,12 @@ function resumeAutoplay() {
 .artwork .banner-arrow:hover, .artwork .banner-arrow:focus-visible { color: white; }
 .artwork .banner-dot { background: #cbb8b8; }
 .artwork .banner-dot--active { background: var(--wine); }
+@media(max-width:720px){
+  .store-banner-carousel { padding:12px 4px 0; touch-action:pan-y pinch-zoom }
+  .banner-shell { overflow:hidden; border-radius:16px }
+  .banner-arrow { width:42px; height:42px }
+  .banner-dot { position:relative }
+  .banner-dot::after { content:''; position:absolute; inset:-16px -4px }
+  .banner-dots { padding-block:16px }
+}
 </style>

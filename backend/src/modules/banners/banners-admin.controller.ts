@@ -1,3 +1,5 @@
+import { HomeService } from './home.service';
+import { HomeDto } from './dto/home.dto';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ReorderBannersDto } from './dto/reorder-banners.dto';
 import { UploadedFile, UseInterceptors, Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
@@ -12,7 +14,18 @@ import { UpdateBannerDto } from './dto/update-banner.dto';
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('tenant_owner', 'store_admin', 'store_staff')
 export class BannersAdminController {
-  constructor(private readonly bannersService: BannersService) {}
+  constructor(private readonly bannersService: BannersService, private readonly homeService: HomeService) {}
+
+  @Get('home')
+  home() {
+    return this.homeService.read();
+  }
+
+  @Patch('home')
+  saveHome(@Body() dto: HomeDto) {
+    return this.homeService.save(dto);
+  }
+
 
   @Post('images')
   @UseInterceptors(FileInterceptor('image', {

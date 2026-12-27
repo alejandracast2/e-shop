@@ -200,7 +200,7 @@ async function renderGoogleButton() {
       size: 'large',
       text: 'continue_with',
       shape: 'rectangular',
-      width: 340,
+      width: Math.min(340, googleButton.value.clientWidth || 340),
       locale: 'es',
     })
   } catch (requestError) {
@@ -1006,4 +1006,18 @@ async function renderGoogleButton() {
     margin-right: 26px;
   }
 }
+
+@media(max-width:600px){
+  .auth-modal__scroll { overscroll-behavior:contain; padding:env(safe-area-inset-top) 0 calc(16px + env(safe-area-inset-bottom)); scroll-padding:48px 0 90px }
+  .auth-close { width:44px; height:44px; top:calc(6px + env(safe-area-inset-top)) }
+  .auth-heading,.auth-form,.auth-options,.account-summary { padding-inline:20px }
+  .auth-form label,.auth-form label span,.auth-switch,.auth-switch button,.auth-heading p,.auth-options button { font-size:14px }
+  .auth-form label,.auth-input { min-width:0 }
+  .auth-input { min-height:46px }
+  .auth-data-note p,.auth-field-hint,.auth-divider span,.auth-form small { font-size:12px }
+  .auth-phone-input select { width:78px }
+  .auth-password-toggle { width:44px; min-height:42px }
+  .auth-submit { min-height:48px; font-size:16px }
+}
+
 </style>

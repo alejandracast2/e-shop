@@ -125,6 +125,12 @@ const router = createRouter({
           },
         },
         {
+          path: 'portada',
+          name: 'portada',
+          component: () => import('@/views/HomeSettings.vue'),
+          meta: { title: 'Portada' },
+        },
+        {
           path: 'banners',
           name: 'banners',
           component: BannersView,

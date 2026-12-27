@@ -150,4 +150,13 @@ dl div:last-child { font-weight: 800; font-size: 16px; }
   summary { grid-template-columns: 1fr; }
   .toggle, .badge { justify-self: start; }
 }
+
+@media(max-width:760px){
+  .history { grid-template-columns:minmax(0,1fr); overflow-wrap:anywhere }
+  details,li > div { min-width:0 }
+  .body { padding-inline:12px }
+  header,nav,li { flex-wrap:wrap }
+  button { min-height:44px }
+}
+
 </style>

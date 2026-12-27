@@ -1,134 +1,72 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
-import { storeToRefs } from 'pinia'
-
-import { storefrontEnvironment, storefrontRequest } from '../../lib/storefrontApi'
-import { useStorefrontBannersStore } from '../../stores/storefrontBanners'
-import BannerCard from './BannerCard.vue'
+import { computed, ref } from 'vue'
 import ProductCatalogGrid from './ProductCatalogGrid.vue'
 import { useStorefrontCartStore } from '../../stores/storefrontCart'
-import { useStorefrontCatalogStore } from '../../stores/storefrontCatalog'
-import { useStorefrontCategoriesStore } from '../../stores/storefrontCategories'
-import { useStorefrontProductsStore } from '../../stores/storefrontProducts'
 import { useStorefrontUiStore } from '../../stores/storefrontUi'
 
-const cartStore = useStorefrontCartStore()
-const catalogStore = useStorefrontCatalogStore()
-const categoriesStore = useStorefrontCategoriesStore()
-const productsStore = useStorefrontProductsStore()
-const uiStore = useStorefrontUiStore()
-
-const { loading: cartLoading, cartItems } = storeToRefs(cartStore)
-const { activeCategoryId, debouncedSearch } = storeToRefs(catalogStore)
-const { catalogProducts, loadingProducts, productsError } = storeToRefs(productsStore)
-
-const banners = useStorefrontBannersStore()
-const secondary = computed(() => banners.banners.filter(b => b.placement === 'secondary'))
-const info = computed(() => banners.banners.filter(b => b.placement === 'info'))
-const bestIds = ref([])
-const best = computed(() => bestIds.value.map(id => catalogProducts.value.find(p => p.id === id)).filter(Boolean))
-const featured = computed(() => best.value.length ? best.value : catalogProducts.value.slice(0, 4))
-const recommendations = computed(() => catalogProducts.value.filter(p => !featured.value.includes(p))
-  .sort((a, b) => Number(b.isNew) - Number(a.isNew)).slice(0, 4))
-
-const addedVariantIds = computed(() =>
-  cartItems.value.map((item) => item.variantId).filter(Boolean),
-)
-
-watch([activeCategoryId, debouncedSearch], ([categoryId, search]) => {
-  void productsStore.loadProducts({
-    categoryId: categoryId || undefined,
-    search: search || undefined,
-  })
-}, { immediate: true })
-
-onMounted(() => {
-  void categoriesStore.loadCategories()
-  storefrontRequest('/storefront/best-sellers').then(ids => { bestIds.value = ids }).catch(() => { bestIds.value = [] })
-})
-
-async function handleAddToCart({ product, quantity }) {
-  const nextCart = await cartStore.addProductToCart(product, quantity)
-
-  if (nextCart?.id) {
-    uiStore.showToast(`${quantity} x ${product.title} fue agregado a la canasta`)
-    uiStore.openCart()
+defineProps({ title: String, products: Array, loading: Boolean })
+const cart = useStorefrontCartStore()
+const ui = useStorefrontUiStore()
+const added = computed(() => cart.cartItems.map(item => item.variantId))
+const rail = ref(null)
+function slide(direction) {
+  const grid = rail.value.querySelector('.catalog-grid')
+  grid?.scrollBy({left: direction * grid.clientWidth * .85, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'})
+}
+async function add({ product, quantity }) {
+  const next = await cart.addProductToCart(product, quantity)
+  if (next?.id) {
+    ui.showToast(`${quantity} × ${product.title} se agregó a la canasta`)
+    ui.openCart()
   }
 }
 </script>
 
 <template>
-  <section class="catalog" id="catalogo">
-    <div class="catalog-header">
-      <div>
-        <p class="eyebrow">La bodega</p>
-        <h2>{{ debouncedSearch ? 'Resultados de búsqueda' : activeCategoryId ? categoriesStore.getCategoryName(activeCategoryId) : best.length ? 'Más vendidos' : 'Destacados' }}</h2>
-      </div>
+  <section ref="rail" class="rail" :class="{ compact: products.length <= 2, three: products.length === 3 }" :aria-label="title">
+    <header>
+      <h2>{{ title }}</h2>
       <RouterLink to="/products">Ver catálogo →</RouterLink>
-    </div>
-    <ProductCatalogGrid
-      :products="debouncedSearch || activeCategoryId ? catalogProducts : featured"
-      :loading="loadingProducts" :error="productsError" :cart-loading="cartLoading"
-      :added-variant-ids="addedVariantIds" @add-to-cart="handleAddToCart"
-    />
-    <template v-if="!debouncedSearch && !activeCategoryId">
-      <div v-if="secondary.length" class="campaigns">
-        <BannerCard v-for="banner in secondary" :key="banner.id" :banner="banner" />
+      <div v-if="products.length > 3" class="controls" :class="{ tablet: products.length === 4 }">
+        <button aria-label="Productos anteriores" @click="slide(-1)">←</button>
+        <button aria-label="Productos siguientes" @click="slide(1)">→</button>
       </div>
-      <template v-if="recommendations.length && !loadingProducts">
-        <div class="catalog-header"><h2>Recomendados</h2></div>
-        <ProductCatalogGrid :products="recommendations" :cart-loading="cartLoading"
-          :added-variant-ids="addedVariantIds" @add-to-cart="handleAddToCart" />
-      </template>
-    </template>
-    <BannerCard v-for="banner in info" :key="banner.id" :banner="banner" />
-    <aside v-if="!info.length && storefrontEnvironment.storeSlug === 'la-cantina'" class="delivery">
-      <strong>Envío gratis desde $180.000</strong>
-      <span>Entregas en Bucaramanga y Floridablanca</span>
-    </aside>
+    </header>
+    <div v-if="loading" class="loading" role="status" aria-label="Cargando productos"><i v-for="i in 4" :key="i"></i></div>
+    <ProductCatalogGrid v-else :products="products" :cart-loading="cart.loading"
+      :added-variant-ids="added" @add-to-cart="add" />
   </section>
 </template>
 
 <style scoped>
-.campaigns { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 22px; margin: 20px 0; }
-.campaigns > :only-child { grid-column: 1/-1; }
-.catalog-header a { color: var(--wine); font-weight: 700; text-decoration: none; }
-.delivery { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 32px 5%; border-radius: 18px; background: #45101b; color: #fff6e9; }
-.delivery strong { font: bold 28px var(--font-display); }
-@media(max-width:720px) { .campaigns { grid-template-columns: 1fr; } }
-
-.catalog {
-  display: grid;
-  gap: 28px;
-  margin: 10px 20px 0;
+header,.controls{display:flex;align-items:center;gap:10px}
+header{margin-bottom:20px;flex-wrap:wrap}
+h2{flex:1;margin:0;font:700 clamp(26px,3vw,40px)/1.2 var(--font-display);letter-spacing:-.04em}
+header a{color:var(--wine-2);font-weight:700;font-size:14px}
+.controls button{border:1px solid var(--line);border-radius:50%;width:42px;height:42px;font-size:20px}
+.controls button:hover{background:var(--wine-3);color:white}
+.rail :deep(.catalog-grid),.loading{display:grid;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:calc((100% - 54px)/4);gap:18px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin;scrollbar-color:var(--bone-3) transparent;padding-bottom:10px}
+.rail :deep(.product-card){scroll-snap-align:start;border-radius:18px}
+.loading i{height:350px;background:var(--bone-4);border-radius:18px}
+@media(prefers-reduced-motion:no-preference){.loading i{animation:pulse 1s alternate infinite}}
+@keyframes pulse{to{opacity:.4}}
+@media(min-width:1051px){
+  .controls.tablet{display:none}
+  .three :deep(.catalog-grid){grid-auto-columns:calc((100% - 36px)/3)}
 }
-
-.catalog-header {
-  display: flex;
-  justify-content: space-between;
-  gap: 24px;
-  align-items: end;
+@media(min-width:901px){
+  .compact :deep(.catalog-grid){grid-auto-columns:calc((100% - 18px)/2)}
+  .compact :deep(.product-card){display:grid;grid-template-columns:46% 1fr;grid-template-rows:auto 1fr auto;column-gap:20px;align-items:start}
+  .compact :deep(.product-visual){grid-row:1/4;margin:0;height:245px}
+  .compact :deep(.pprice){margin-top:20px;padding-right:26px;flex-wrap:wrap}
+  .compact :deep(.pname){margin:4px 0 12px}
+  .compact :deep(.pactions){width:100%}
+  .compact :deep(.product-card:only-child){grid-column:span 2;width:min(100%,690px);justify-self:center}
 }
-
-.eyebrow {
-  margin: 0 0 12px;
-  color: var(--text-brand);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-}
-
-.catalog-header h2 {
-  margin: 0;
-  color: var(--text-primary);
-  font-family: var(--font-display);
-  font-size: clamp(34px, 4vw, 46px);
-  letter-spacing: -0.04em;
-}
-
-@media (max-width: 760px) {
-  .catalog { margin-inline: 8px; }
-  .catalog-header { flex-wrap: wrap; gap: 10px; }
+@media(max-width:1050px){.rail :deep(.catalog-grid),.loading{grid-auto-columns:calc((100% - 36px)/3)}}
+@media(max-width:760px){
+  .rail :deep(.catalog-grid),.loading{grid-auto-columns:clamp(155px,45%,235px);gap:10px}
+  header a{font-size:12px}
+  .controls{display:none}
 }
 </style>

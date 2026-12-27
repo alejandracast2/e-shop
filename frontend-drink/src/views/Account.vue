@@ -26,6 +26,8 @@ const { favoriteCount } = storeToRefs(favoritesStore)
 
 const ready = ref(false)
 const editing = ref(false)
+const menuOpen = ref(false)
+watch(() => route.name, () => { menuOpen.value = false })
 const promotionsEnabled = ref(true)
 const form = reactive({
   name: '',
@@ -138,6 +140,10 @@ onMounted(async () => {
             </div>
           </div>
 
+          <button class="account-toggle" aria-controls="account-links" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">
+            Menú de mi cuenta <span aria-hidden="true">{{ menuOpen ? '−' : '+' }}</span>
+          </button>
+          <div id="account-links" :class="{ expanded: menuOpen }" @click="menuOpen = false">
           <nav class="account-navigation">
             <button class="account-nav-link" type="button" :class="{ active: !showingOrders && !showingAddresses }"
               :aria-current="!showingOrders && !showingAddresses ? 'page' : undefined" @click="router.push({ name: 'account' })">
@@ -192,6 +198,7 @@ onMounted(async () => {
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10 17l5-5-5-5" /><path d="M15 12H3" /><path d="M21 19V5a2 2 0 0 0-2-2h-7" /></svg>
             <span>Cerrar sesión</span>
           </button>
+          </div>
         </aside>
 
         <OrderHistory v-if="showingOrders" :key="user.id" />
@@ -363,4 +370,27 @@ onMounted(async () => {
   .form-actions { flex-direction: column-reverse; margin: 24px 18px 0; }
   .cancel-button, .save-profile-button { width: 100%; }
 }
+
+.account-toggle { display:none }
+@media(max-width:760px) {
+  .account-layout { padding:18px 12px 30px }
+  .account-body { grid-template-columns:minmax(0,1fr); gap:16px }
+  .account-intro { margin-bottom:16px }
+  .account-sidebar { padding:0 }
+  .account-user { padding:12px 16px; margin:0; gap:12px }
+  .account-user__avatar { width:48px; height:48px }
+  .account-user__avatar svg { width:28px; height:28px }
+  .account-user div { min-width:0 }
+  .account-user strong,.account-user div span { max-width:100% }
+  .account-toggle { display:flex; align-items:center; justify-content:space-between; width:100%; padding:0 18px; min-height:48px; color:var(--wine-2); background:var(--bone-2); font-weight:800 }
+  .account-toggle span { font-size:22px }
+  #account-links:not(.expanded) { display:none }
+  .account-navigation { display:grid; padding:8px 12px; overflow:visible }
+  .account-nav-link { min-height:46px; min-width:0 }
+  .account-nav-link.active::before { inset:5px auto 5px -12px; width:3px; height:auto }
+  .information-item,.account-card { min-width:0; overflow-wrap:anywhere }
+  .sign-out { margin-bottom:6px }
+  .card-heading { flex-wrap:wrap; gap:8px }
+}
+
 </style>

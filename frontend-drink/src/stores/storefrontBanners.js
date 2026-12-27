@@ -1,12 +1,7 @@
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
 
-import { storefrontEnvironment, storefrontRequest } from '../lib/storefrontApi'
-
-function resolveImage(url) {
-  if (!url) return ''
-  return url.startsWith('/storefront/banner-images/') ? storefrontEnvironment.apiUrl + url : url
-}
+import { storefrontImage, storefrontRequest } from '../lib/storefrontApi'
 
 function normalizeBanner(banner) {
   if (!banner || typeof banner !== 'object') return null
@@ -19,8 +14,8 @@ function normalizeBanner(banner) {
     subtitle: typeof banner.subtitle === 'string' ? banner.subtitle : '',
     placement: banner.placement || 'main',
     durationSeconds: banner.durationSeconds || 6,
-    imageUrl: resolveImage(banner.imageUrl),
-    mobileImageUrl: resolveImage(banner.mobileImageUrl),
+    imageUrl: storefrontImage(banner.imageUrl),
+    mobileImageUrl: storefrontImage(banner.mobileImageUrl),
     ctaLabel: typeof banner.ctaLabel === 'string' ? banner.ctaLabel : '',
     ctaUrl: typeof banner.ctaUrl === 'string' ? banner.ctaUrl : '',
     altText: typeof banner.altText === 'string' ? banner.altText : '',

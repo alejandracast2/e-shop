@@ -11,6 +11,8 @@ import { useStorefrontFavoritesStore } from '../stores/storefrontFavorites'
 import { useStorefrontUiStore } from '../stores/storefrontUi'
 import { useStorefrontAuthStore } from '../stores/storefrontAuth'
 
+import MobileNav from './MobileNav.vue'
+const mobileNav = ref(null)
 const router = useRouter()
 const categoriesStore = useStorefrontCategoriesStore()
 const catalogStore = useStorefrontCatalogStore()
@@ -53,8 +55,15 @@ function hasChildren(category) {
   return Array.isArray(category.children) && category.children.length > 0
 }
 
+function submitSearch(event) {
+  const q = event.target.value.trim()
+  router.push({ name: 'products', query: q ? { q } : {} })
+  event.target.blur()
+  window.scrollTo(0, 0)
+}
+
 function handleInput(event) {
-  if (router.currentRoute.value.query.product) router.replace({ name: 'products' })
+  if (router.currentRoute.value.query.product || router.currentRoute.value.query.brand) router.replace({ name: 'products' })
   catalogStore.setSearchQuery(event.target.value)
 }
 
@@ -77,6 +86,7 @@ function toggleAccountMenu() {
     return
   }
 
+  if (window.matchMedia('(max-width: 900px)').matches) return openAccountDetails()
   accountMenuOpen.value = !accountMenuOpen.value
 }
 
@@ -127,6 +137,9 @@ function closeAccountMenuOnOutsideClick(event) {
 <template>
   <header class="site">
     <div class="wrap hrow">
+      <button class="hamburger" aria-label="Abrir categorías" @click="mobileNav.open()">
+        <svg width="23" height="23" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-width="2" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h13"/></svg>
+      </button>
       <router-link :to="{
         name: 'home'
       }" class="brand">
@@ -141,7 +154,7 @@ function closeAccountMenuOnOutsideClick(event) {
           <circle cx="11" cy="11" r="7" />
           <path d="m20 20-3.5-3.5" />
         </svg>
-        <input placeholder="Busca vinos, whiskies, reservas…" :value="searchQuery" type="search" @input="handleInput" />
+        <input placeholder="Buscar en La Cantina" :value="searchQuery" type="search" aria-label="Buscar productos" enterkeyhint="search" @keydown.enter.prevent="submitSearch" @input="handleInput" />
       </div>
       <div class="htools">
         <div class="locator">
@@ -262,7 +275,7 @@ function closeAccountMenuOnOutsideClick(event) {
             </button>
           </div>
         </div>
-        <button class="icon-btn" title="Canasta" @click="uiStore.openCart"
+        <button class="icon-btn" :aria-label="'Carrito, ' + cartCount + ' productos'" title="Canasta" @click="uiStore.openCart"
           style="background:var(--wine);color:var(--text-on-dark)">
           <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
             <path fill-rule="evenodd" clip-rule="evenodd"
@@ -308,6 +321,7 @@ function closeAccountMenuOnOutsideClick(event) {
       </div>
     </nav>
   </header>
+  <MobileNav ref="mobileNav" />
 </template>
 
 <style scoped>
@@ -978,4 +992,20 @@ header.site {
     padding: 0 10px;
   }
 }
+
+.hamburger { display:none }
+@media(max-width:900px){
+  .hrow { grid-template-columns:42px minmax(0,1fr) auto; gap:8px; padding:8px 12px 10px }
+  .hamburger { display:grid; place-items:center; width:42px; height:44px }
+  .brand { justify-self:center; gap:10px }
+  .brand-mark { width:30px; height:30px; font-size:17px }
+  .brand-text .name { font-size:clamp(20px,5vw,25px); white-space:nowrap }
+  .brand-text .sub,.category-nav,.locator,.htools > a,.htools > button[title="Notificaciones"] { display:none }
+  .htools { gap:4px; grid-column:3; grid-row:1 }
+  .search { grid-column:1/-1; max-width:none; grid-row:2 }
+  .search input { padding-block:10px; font-size:16px; min-height:44px }
+  .account-menu { display:none }
+  .account-menu::before { display:none }
+}
+@media(max-width:360px){ .brand-mark { display:none } }
 </style>

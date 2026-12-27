@@ -1,9 +1,16 @@
+import { HomeService } from './home.service';
 import { Controller, Get, Header, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { BannersService } from './banners.service';
 
 @Controller('storefront')
 export class BannersStorefrontController {
-  constructor(private readonly bannersService: BannersService) {}
+  constructor(private readonly bannersService: BannersService, private readonly homeService: HomeService) {}
+
+  @Get('home')
+  home() {
+    return this.homeService.read();
+  }
+
 
   @Get('banner-images/:id')
   @Header('X-Content-Type-Options', 'nosniff')

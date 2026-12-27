@@ -17,3 +17,9 @@ app.use(router)
 void useStorefrontAuthStore(pinia).restoreSession()
 
 app.mount('#app')
+
+if (import.meta.env.PROD && window.isSecureContext && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(error => console.warn('Instalación no disponible', error))
+  })
+}

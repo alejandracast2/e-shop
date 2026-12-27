@@ -1,3 +1,4 @@
+import { HomeService } from './home.service';
 import { BannerImage } from './entities/banner-image.entity';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -9,6 +10,6 @@ import { Banner } from './entities/banner.entity';
 @Module({
   imports: [TypeOrmModule.forFeature([Banner, BannerImage])],
   controllers: [BannersAdminController, BannersStorefrontController],
-  providers: [BannersService],
+  providers: [BannersService, HomeService],
 })
 export class BannersModule {}

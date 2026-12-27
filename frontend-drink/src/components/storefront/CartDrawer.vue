@@ -1,4 +1,5 @@
 <script setup>
+import { storefrontImage } from '../../lib/storefrontApi'
 import { computed, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 
@@ -123,7 +124,7 @@ function beginCheckout() {
       <div v-else class="drawer-body" role="list">
         <article v-for="item in cartItems" :key="item.id" class="drawer-item" role="listitem">
           <div class="item-image" aria-hidden="true">
-            <img v-if="item.imageUrl" :src="item.imageUrl" :alt="item.title" />
+            <img v-if="item.imageUrl" loading="lazy" decoding="async" :src="storefrontImage(item.imageUrl)" :alt="item.title" />
             <span v-else>{{ initialsFor(item.title) }}</span>
           </div>
           <div class="item-copy">
@@ -191,6 +192,8 @@ function beginCheckout() {
   z-index: 70;
   pointer-events: none;
 }
+
+.drawer-layer:not(.visible) .drawer { box-shadow:none }
 
 .drawer-layer.visible {
   pointer-events: auto;
@@ -1008,4 +1011,22 @@ function beginCheckout() {
     padding: 20px;
   }
 }
+
+@media(max-width:760px){
+  .drawer { width:100%; border:0; padding-top:env(safe-area-inset-top); overscroll-behavior:contain }
+  .drawer-header,.drawer-footer { flex:none; padding:14px 16px }
+  .drawer-footer { gap:8px; padding-bottom:calc(14px + env(safe-area-inset-bottom)); box-shadow:0 -4px 20px #24171508 }
+  .drawer-body { padding:0 14px; overscroll-behavior:contain }
+  .drawer-item { grid-template-columns:46px minmax(0,1fr) auto; gap:8px; padding:14px 0 }
+  .item-name { overflow-wrap:anywhere; font-size:14px }
+  .item-actions button { width:36px; height:38px }
+  .remove-button,.close-button { width:42px; height:42px }
+  .view-cart-action { display:none }
+  .checkout-action { min-height:48px }
+}
+@media(max-height:620px) and (max-width:900px){
+  .drawer .shipping-progress,.drawer-footer h3,.drawer-footer .summary-row:not(.total),.view-cart-action { display:none }
+  .drawer-header,.drawer-footer { padding-block:6px }
+}
+
 </style>

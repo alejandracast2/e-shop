@@ -43,8 +43,10 @@ function normalizeProduct(product) {
     title: product.title,
     description:
       product.description?.trim()
-      || 'Disponible en la coleccion activa del storefront.',
-    categoryId: product.category?.id || '',
+      || '',
+    categoryId: product.categoryId || product.category?.id || '',
+    brand: product.brand || '',
+    available: Boolean(primaryVariant?.isActive && stock > 0),
     categoryName: product.category?.name || 'Catalogo general',
     imageUrl,
     price,

@@ -64,8 +64,20 @@ function resolveErrorMessage(payload, status) {
   return fallbackMessage
 }
 
+const configuredApi = sanitizeBaseUrl(import.meta.env.VITE_API_URL || (import.meta.env.DEV ? FALLBACK_API_URL : '/api'))
+const useProxy = import.meta.env.DEV && configuredApi === FALLBACK_API_URL
+
+export function storefrontImage(url) {
+  if (!url) return ''
+  // Existing demo content uses absolute addresses from the development computer.
+  if (url.startsWith('http://localhost:3000/')) return url.slice('http://localhost:3000'.length)
+  if (url.startsWith(FALLBACK_API_URL + '/storefront/')) return storefrontEnvironment.apiUrl + url.slice(FALLBACK_API_URL.length)
+  if (url.startsWith('/storefront/')) return storefrontEnvironment.apiUrl + url
+  return url
+}
+
 export const storefrontEnvironment = {
-  apiUrl: sanitizeBaseUrl(import.meta.env.VITE_API_URL || FALLBACK_API_URL),
+  apiUrl: useProxy ? '/api' : configuredApi,
   storeSlug: import.meta.env.VITE_STORE_SLUG,
   storeId: import.meta.env.VITE_STORE_ID,
 }

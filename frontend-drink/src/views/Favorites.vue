@@ -88,4 +88,8 @@ async function handleAddToCart({ product, quantity }) {
   font-size: clamp(34px, 4vw, 46px);
   letter-spacing: -0.04em;
 }
+@media(max-width:760px){
+  .favorites-view { margin:18px 12px; gap:18px; grid-template-columns:minmax(0,1fr) }
+  .favorites-header h1 { font-size:30px }
+}
 </style>

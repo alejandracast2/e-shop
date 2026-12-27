@@ -1,10 +1,18 @@
 <script setup>
+import { storefrontImage } from '../../lib/storefrontApi'
 import { useRouter } from 'vue-router'
 import { computed, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 
 import { useStorefrontCatalogStore } from '../../stores/storefrontCatalog'
 import { useStorefrontCategoriesStore } from '../../stores/storefrontCategories'
+
+const bottleNames = new Set(['ron', 'whisky', 'vodka', 'tequila', 'vinos', 'cervezas'])
+
+function bottleFor(name) {
+  const key = name.trim().toLowerCase()
+  return bottleNames.has(key) ? key : null
+}
 
 const router = useRouter()
 const categoriesStore = useStorefrontCategoriesStore()
@@ -37,25 +45,36 @@ function initialsFor(name) {
 </script>
 
 <template>
-  <section style="padding:56px 0 32px">
+  <section class="categories" aria-labelledby="categories-title">
     <div class="wrap">
       <div class="sec-head">
         <div class="left">
           <div class="eye">Nuestras barras</div>
-          <h2>Categorías <em>de la casa</em></h2>
-          <!-- <h2>Entra por la <em>puerta correcta</em></h2> -->
+          <h2 id="categories-title">Categorías <em>de la casa</em></h2>
         </div>
+        <RouterLink class="catalog-link" to="/products">
+          Ver catálogo
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 12h16m-6-6 6 6-6 6" />
+          </svg>
+        </RouterLink>
       </div>
       <div class="cat-circles">
-        <div v-for="category in rootCategories" :key="category.id" class="cat-circle"
+        <button type="button" v-for="category in rootCategories" :key="category.id" class="cat-circle"
           :class="{ active: activeRootCategoryId === category.id }" @click="selectCategory(category.id)">
-          <div class="cat-disc">
-            <img style="height: 100%;" v-if="category.imageUrl" :src="category.imageUrl" :alt="category.name" />
-            <span v-else>{{ initialsFor(category.name) }}</span>
-          </div>
-          <div class="cname">{{ category.name }}</div>
-          <div class="ccount">{{ category.childrenCount }} {{ category.childrenCount === 1 ? 'subcategoría' : 'subcategorías' }}</div>
-        </div>
+          <span class="cat-disc" aria-hidden="true">
+            <img v-if="category.imageUrl" loading="lazy" decoding="async" :src="storefrontImage(category.imageUrl)" alt="" />
+            <template v-else>
+              <span v-if="bottleFor(category.name)" class="bottle" :class="bottleFor(category.name)"></span>
+              <span v-else class="initials">{{ initialsFor(category.name) }}</span>
+            </template>
+          </span>
+          <span class="cname">{{ category.name }}</span>
+          <span v-if="category.childrenCount" class="ccount">
+            {{ category.childrenCount }} {{ category.childrenCount === 1 ? 'subcategoría' : 'subcategorías' }}
+          </span>
+        </button>
       </div>
     </div>
   </section>
@@ -107,157 +126,120 @@ function initialsFor(name) {
   color: var(--text-brand);
   font-weight: 500;
 }
- /* ---------- Categorías circulares ---------- */
-  .cat-circles{
-    display:grid;grid-template-columns:repeat(4,1fr);gap:8px;
-  }
-  @media (max-width: 1100px) {
-    .cat-circles {
-        grid-template-columns: repeat(4, 1fr);
-    }
+
+.categories { padding:clamp(40px,4vw,64px) 0 42px }
+.cat-circles {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(max(108px,12.6%),1fr));
+  align-items:start;
+  gap:26px 1%;
 }
-  .cat-circle{
-    text-align:center;cursor:pointer;
-    padding:14px 8px;border-radius:12px;
-    transition:.2s background;
-  }
-  .cat-circle:hover{background:var(--bone-2)}
-  .cat-disc{
-    width:112px;height:112px;border-radius:50%;
-    margin:0 auto 14px;
-    background:var(--bone-2);
+.cat-circle {
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  min-width:0;
+  padding:10px 0;
+  border-radius:16px;
+  overflow-wrap:anywhere;
+  text-align:center;
+}
+.cat-disc {
+  display:grid;
+  place-items:center;
+  position:relative;
+  background:var(--bone-2);
+  border:1px solid var(--line);
+  border-radius:50%;
+  margin:0 auto 15px;
+}
+.cat-disc img { width:100%; height:100%; object-fit:contain }
+.cname { font:600 16px var(--font-display) }
+.ccount { color:var(--text-secondary); margin-top:4px; font-size:12px }
+.bottle {
+  background-position:center;
+  background-repeat:no-repeat;
+  background-size:contain;
+}
+.ron { background-image:url('/categorias/ron.webp') }
+.whisky { background-image:url('/categorias/whisky.webp') }
+.vodka { background-image:url('/categorias/vodka.webp') }
+.vinos { background-image:url('/categorias/vinos.webp') }
+.cervezas { background-image:url('/categorias/cervezas.webp') }
+/* Isolate the Tavi bottle from its wooden backdrop. */
+.tequila {
+  background-image:url('/categorias/tequila.webp');
+  background-size:125%;
+  background-position:50% 40%;
+  clip-path:polygon(49% 1.5%,53% 3%,56% 7%,56% 11%,53% 16%,55% 18%,55% 26%,71.5% 30%,72% 92%,71% 93.5%,28% 93.5%,27% 92%,27% 30%,43% 26%,43% 18%,45% 16%,42% 11%,42% 7%,45% 3%);
+}
+.catalog-link { display:none }
+.cat-circle:focus-visible,.catalog-link:focus-visible { outline:2px solid var(--wine); outline-offset:4px }
+@media (min-width:901px) {
+  .wrap { padding-inline:0 }
+  .sec-head { align-items:center; gap:28px; margin-bottom:32px }
+  .sec-head::after { content:""; flex:1; height:1px; background:linear-gradient(90deg,var(--line),transparent) }
+  .sec-head .left .eye { color:var(--wine-2); font-weight:800; margin-bottom:10px; letter-spacing:.2em }
+  .sec-head .left h2 { font-size:clamp(35px,3.5vw,46px); letter-spacing:-.04em; line-height:1.14 }
+  .catalog-link {
+    order:1;
+    display:inline-flex;
+    align-items:center;
+    gap:12px;
+    padding:12px 18px;
+    border-radius:30px;
     border:1px solid var(--line);
-    place-items:center;
-    position:relative;overflow:hidden;
+    font-size:14px;
+    font-weight:700;
+    color:var(--wine-2);
   }
-  .cat-disc::before{
-    content:"";position:absolute;inset:0;
-    background:repeating-linear-gradient( 45deg, rgba(18,16,15,.03) 0 6px, transparent 6px 12px);
+  .catalog-link:hover { background:var(--wine-2); color:white }
+  .cat-disc {
+    width:min(88%,146px);
+    aspect-ratio:1;
+    background:radial-gradient(circle at 50% 35%,#fffdf9,#f4e7d9 85%);
+    border-color:#e9d7c5;
+    box-shadow:inset 0 0 0 4px #fffaf7,0 7px 14px -11px #4a0d1640;
   }
-  .cat-disc .mini-bottle{
-    width:28px;height:76px;border-radius: 40% 40% 4px 4px / 10% 10% 4px 4px;
-    position:relative;z-index:1;
+  .cat-disc img,.bottle {
+    position:absolute;
+    display:block;
+    width:94%;
+    height:94%;
+    bottom:10%;
+    left:3%;
+    mix-blend-mode:multiply;
   }
-  .cat-disc .mini-bottle::before{
-    content:"";position:absolute;left:50%;top:-10px;transform:translateX(-50%);
-    width:10px;height:16px;background:inherit;filter:brightness(.5);border-radius:2px 2px 0 0;
+  .initials { color:var(--wine-2); font:italic 600 32px var(--font-display) }
+  .cname { font-size:clamp(16px,1.5vw,21px); font-weight:700; line-height:1.35 }
+  .cat-circle:is(:hover,:focus-visible,.active) .cat-disc {
+    border-color:#c39277;
+    box-shadow:inset 0 0 0 4px #fffaf7,0 12px 24px -14px #4a0d1660;
   }
-  .cat-disc .mini-bottle::after{
-    content:"";position:absolute;left:3px;right:3px;top:20px;bottom:6px;
-    background:var(--bone);border-radius:2px;
-  }
-  .cat-circle .cname{
-    font-family:var(--font-display);
-    font-size:16px;font-weight:600;
-  }
-  .cat-circle .ccount{
-    font-size:10px;letter-spacing:.2em;text-transform:uppercase;
-    color:var(--text-secondary);margin-top:3px;
-  }
-  .cat-circle.active .cat-disc{
-    border-color:var(--wine);
-    background:var(--wine-wash);
-    box-shadow:0 0 0 4px var(--bone), 0 0 0 5px var(--wine);
-  }
-/* lo que estaba adiccionalemente */
-.category-feature {
-  display: grid;
-  gap: 28px;
+  .cat-circle:is(:hover,:focus-visible,.active) .cname { color:var(--wine-2) }
 }
-
-.section-header {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(280px, 420px);
-  gap: 24px;
-  align-items: end;
+@media(min-width:901px) and (prefers-reduced-motion:no-preference) {
+  .cat-disc,.bottle,.cat-disc img,.cname,.catalog-link { transition:all .22s ease }
+  .cat-circle:is(:hover,:focus-visible) .cat-disc { transform:translateY(-4px) }
+  .cat-circle:is(:hover,:focus-visible) :is(img,.bottle) { transform:scale(1.055) }
 }
-
-.eyebrow {
-  margin: 0 0 12px;
-  color: var(--text-brand);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-}
-
-.section-header h2 {
-  margin: 0;
-  color: var(--text-primary);
-  font-family: var(--font-display);
-  font-size: clamp(34px, 4vw, 46px);
-  letter-spacing: -0.04em;
-}
-
-.section-header p:last-child {
-  margin: 0;
-  color: var(--text-secondary);
-  line-height: 1.7;
-}
-
-.circle-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
-  gap: 16px;
-}
-
-.circle-card {
-  display: grid;
-  gap: 12px;
-  justify-items: center;
-  padding: 18px 12px;
-  border-radius: 22px;
-  border: 1px solid rgba(18, 16, 15, 0.07);
-  background: rgba(255, 255, 255, 0.86);
-  box-shadow: 0 18px 44px -38px rgba(18, 16, 15, 0.5);
-  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
-}
-
-.circle-card:hover,
-.circle-card.active {
-  transform: translateY(-2px);
-  border-color: rgba(179, 38, 30, 0.22);
-  box-shadow: 0 24px 52px -36px rgba(179, 38, 30, 0.34);
-}
-
-.circle-disc {
-  width: 108px;
-  height: 108px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background:
-    radial-gradient(circle at top, rgba(255, 255, 255, 0.8), transparent 46%),
-    linear-gradient(180deg, #f5eee3, #ece2d4);
-  color: var(--text-brand);
-  font-family: var(--font-display);
-  font-size: 26px;
-  letter-spacing: -0.05em;
-  overflow: hidden;
-  box-shadow: inset 0 0 0 1px rgba(18, 16, 15, 0.06);
-}
-
-.circle-disc img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.circle-card strong {
-  color: var(--text-primary);
-  font-size: 16px;
-}
-
-.circle-card small {
-  color: var(--text-secondary);
-  font-size: 10px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-
-@media (max-width: 800px) {
-  .section-header {
-    grid-template-columns: 1fr;
-  }
+@media(max-width:900px){
+  .cat-circle:hover { background:var(--bone-2) }
+  .cat-circle.active .cat-disc { border-color:var(--wine); background:var(--wine-wash); box-shadow:0 0 0 4px var(--bone),0 0 0 5px var(--wine) }
+  .cat-disc { overflow:hidden }
+  .cat-disc::before { content:""; position:absolute; inset:0; background:repeating-linear-gradient(45deg,rgba(18,16,15,.03) 0 6px, transparent 6px 12px) }
+  .categories { padding:24px 0 10px }
+  .wrap { padding:0 6px }
+  .sec-head { margin:0 0 12px }
+  .sec-head .left h2 { font-size:clamp(25px,6.7vw,34px) }
+  .sec-head .left .eye { margin-bottom:7px; font-size:10px }
+  .cat-circles { display:flex; align-items:start; overflow-x:auto; scroll-snap-type:x proximity; scrollbar-width:thin; gap:5px }
+  .cat-circle { flex:0 0 94px; padding:8px 4px; scroll-snap-align:start; overflow-wrap:anywhere }
+  .cat-circle .cname { font:700 13px var(--font-sans) }
+  .cat-disc { width:74px; height:74px; margin-bottom:9px }
+  .cat-disc img { width:100%; object-fit:contain }
+  .bottle { width:86%; height:86%; mix-blend-mode:multiply }
+  .initials { font:italic 700 24px var(--font-display); color:var(--wine-2) }
+  .ccount { display:none }
 }
 </style>

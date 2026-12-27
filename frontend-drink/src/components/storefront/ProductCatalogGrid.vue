@@ -1,4 +1,5 @@
 <script setup>
+import ProductPhoto from './ProductPhoto.vue'
 import { computed, ref } from 'vue'
 
 import { useStorefrontFavoritesStore } from '../../stores/storefrontFavorites'
@@ -177,12 +178,9 @@ function handleToggleFavorite(product) {
         </svg>
       </button>
 
-      <div class="product-visual">
-        <img v-if="product.imageUrl" :src="product.imageUrl" :alt="product.title" />
-        <div v-else class="visual-fallback">
-          <span>{{ product.initials }}</span>
-        </div>
-      </div>
+      <RouterLink class="product-visual" :to="{ name: 'products', query: { product: product.id } }" :aria-label="'Ver ' + product.title">
+        <ProductPhoto :product="product" />
+      </RouterLink>
 
       <div class="pprice">
         <span class="now">{{ formatCurrency(product.price) }}</span>
@@ -190,17 +188,17 @@ function handleToggleFavorite(product) {
           {{ formatCurrency(product.basePrice) }}
         </span>
       </div>
-      <h3 class="pname">{{ product.title }}</h3>
+      <h3 class="pname"><RouterLink :to="{name:'products',query:{product:product.id}}">{{ product.title }}</RouterLink></h3>
 
       <div class="pactions">
         <div class="qty">
           <button type="button" :disabled="!product.variantId || cartLoading || getSelectedQuantity(product) <= 1"
-            @click="decrementQuantity(product)">
+            aria-label="Disminuir cantidad" @click="decrementQuantity(product)">
             -
           </button>
-          <input type="number" min="1" step="1" :max="maxQuantity" :disabled="!product.variantId || cartLoading"
+          <input type="number" aria-label="Cantidad" inputmode="numeric" min="1" step="1" :max="maxQuantity" :disabled="!product.variantId || cartLoading"
             :value="getSelectedQuantity(product)" @change="setSelectedQuantity(product, $event.target.value)" />
-          <button type="button" :disabled="!product.variantId || cartLoading" @click="incrementQuantity(product)">
+          <button type="button" :disabled="!product.variantId || cartLoading" aria-label="Aumentar cantidad" @click="incrementQuantity(product)">
             +
           </button>
         </div>
@@ -237,26 +235,8 @@ function handleToggleFavorite(product) {
   gap: 18px;
 }
 
-@media(min-width:700px) and (max-width:1100px) {
-  .catalog-grid {
-    grid-template-columns: repeat(3, 1fr)
-  }
-}
-@media (max-width: 760px) {
-    .catalog-grid {
-        grid-template-columns: repeat(2, 1fr);
-      }
-    }
-@media(max-width:640px) {
-  .catalog-grid {
-    grid-template-columns: repeat(2, 1fr)
-  }
-}
-
-@media(max-width:440px) {
-  .catalog-grid {
-    grid-template-columns: 1fr
-  }
+@media (min-width:761px) and (max-width:1100px) {
+  .catalog-grid { grid-template-columns:repeat(3,minmax(0,1fr)) }
 }
 
 .product-card {
@@ -336,39 +316,9 @@ function handleToggleFavorite(product) {
   border: 1px solid var(--wine);
 }
 
-.product-visual {
-  position: relative;
-  min-height: 260px;
-  overflow: hidden;
-  border-radius: 20px;
-}
-
-.product-visual img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.visual-fallback {
-  width: 100%;
-  height: 100%;
-  min-height: 260px;
-  display: grid;
-  place-items: center;
-}
-
-.visual-fallback span {
-  width: 120px;
-  height: 120px;
-  border-radius: 34px;
-  display: grid;
-  place-items: center;
-  background: linear-gradient(160deg, rgba(179, 38, 30, 0.18), rgba(179, 38, 30, 0.05));
-  color: var(--text-brand);
-  font-family: var(--font-display);
-  font-size: 38px;
-  letter-spacing: -0.06em;
-}
+.product-visual { display:block; height:246px; margin-bottom:14px }
+.tags { z-index:1; pointer-events:none }
+.ptag:not(.sale,.new,.added) { background:var(--wine-3); color:var(--bone) }
 
 .pprice {
   display: flex;
@@ -496,5 +446,27 @@ function handleToggleFavorite(product) {
 .addbtn svg {
   width: 15px;
   height: 15px;
+}
+
+.product-card, .qty input { min-width:0 }
+@media(max-width:760px){
+  .catalog-grid { gap:12px 10px; grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .product-card { padding:10px; border-radius:15px }
+  .tags { top:10px; max-width:calc(100% - 42px); pointer-events:none }
+  .ptag { font-size:10px; padding:4px 6px; overflow-wrap:anywhere; align-self:flex-start }
+  .fav { top:1px; right:1px; width:42px; height:42px; background:#ffffffde }
+  .product-visual { min-height:0; height:clamp(148px,44vw,240px); border-radius:10px }
+  .product-visual { margin:0 0 8px }
+
+
+  .pprice { flex-wrap:wrap; gap:2px 6px; margin-bottom:4px; line-height:1.25 }
+  .pprice .now { font-size:clamp(16px,4.6vw,20px); font-weight:800 }
+  .pprice .was { font-size:11px }
+  .pname { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; min-height:2.6em; font-size:14px; font-weight:600; margin-bottom:10px }
+  .qty { padding:2px }
+  .qty button { width:36px; height:36px; font-size:19px; flex:none }
+  .qty input { width:32px; padding:0 }
+  .addbtn { padding:9px 4px; min-height:44px; gap:5px; font-weight:700 }
+  .addbtn:active,.fav:active { transform:scale(.96) }
 }
 </style>

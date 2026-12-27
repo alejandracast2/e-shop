@@ -424,3 +424,11 @@ await paymentsStore.submitPaymentProof('intent-id', {
   fileUrl: 'https://example.com/proof.png',
 })
 ```
+
+## Pruebas en celular e instalación
+
+Con Docker Compose en ejecución, abre en el celular la IP local de la computadora en el puerto 3000 desde la misma red de confianza. En macOS puedes consultar la IP Wi-Fi con `ipconfig getifaddr en0` si esa es la interfaz activa. Para pruebas por HTTP usa cuentas de prueba.
+
+En desarrollo, cuando la API configurada es `http://localhost:4000`, Vite dirige las solicitudes de `/api/storefront/` y `/api/auth/customer/` al backend de Docker o al puerto 4000 local. Puedes definir `STOREFRONT_PROXY_TARGET` en el proceso de Vite para otra ubicación del backend.
+
+Para instalar La Cantina desde el navegador, publica la compilación de producción en la raíz de un dominio HTTPS. Configura el servidor para dirigir `/api/storefront/` y `/api/auth/customer/` al backend sin el prefijo `/api`, o define `VITE_API_URL` al compilar. Sirve `sw.js` y el manifiesto desde la raíz. El aviso sin conexión requiere que la aplicación se haya abierto en línea primero. Las compras y las consultas de la cuenta requieren conexión.

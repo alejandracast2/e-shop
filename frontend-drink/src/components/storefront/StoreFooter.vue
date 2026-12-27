@@ -23,7 +23,7 @@
       </section>
     </div>
     <div class="footer-bottom">
-      <span>La Cantina</span>
+      <span>La Cantina · <a href="/categorias/creditos.html" target="_blank" rel="noopener">Créditos de imágenes</a></span>
       <span>Venta exclusiva para mayores de edad · Consume con moderación</span>
     </div>
   </footer>
@@ -103,6 +103,10 @@ a {
 }
 
 @media (max-width: 900px) {
+  .site-footer { margin-inline:16px; padding-top:18px }
+  .footer-brand h2 { font-size:29px }
+  .site-footer a { display:inline-flex; align-items:center; min-height:42px }
+  .site-footer ul { gap:0 }
   .footer-grid,
   .footer-bottom {
     grid-template-columns: 1fr;

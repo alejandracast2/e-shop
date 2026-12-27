@@ -4,7 +4,7 @@ import { storeToRefs } from 'pinia'
 
 import DeliveryFields from './DeliveryFields.vue'
 import { changeAddress, deliveryFields } from '../../lib/addresses'
-import { storefrontEnvironment } from '../../lib/storefrontApi'
+import { storefrontEnvironment, storefrontImage } from '../../lib/storefrontApi'
 import { useStorefrontAuthStore } from '../../stores/storefrontAuth'
 import { useStorefrontCartStore } from '../../stores/storefrontCart'
 import { useStorefrontCheckoutStore } from '../../stores/storefrontCheckout'
@@ -23,6 +23,29 @@ const { checkoutResult, loading: checkoutLoading, error: checkoutError } = store
 const { paymentMethods, loadingMethods } = storeToRefs(paymentsStore)
 
 const step = ref(1)
+const panel = ref(null)
+const copyStatus = ref('')
+async function copyNequi() {
+  const number = String(nequi.value?.nequiNumber || '')
+  if (!number) return
+  try {
+    await navigator.clipboard.writeText(number)
+    copyStatus.value = 'Número copiado'
+  } catch {
+    // Local Wi-Fi testing over HTTP may not expose the Clipboard API.
+    const field = panel.value?.querySelector('.nequi-phone')
+    if (!field) return
+    const range = document.createRange()
+    range.selectNodeContents(field)
+    const selection = window.getSelection()
+    selection.removeAllRanges()
+    selection.addRange(range)
+    copyStatus.value = 'Mantén pulsado el número para copiarlo'
+    try {
+      if (document.execCommand('copy')) copyStatus.value = 'Número copiado'
+    } catch { /* The number stays selected for manual copying. */ }
+  }
+}
 const personalForm = reactive({
   name: '',
   documentId: '',
@@ -63,6 +86,11 @@ const whatsappUrl = computed(() => {
 const profileIsComplete = computed(() =>
   Boolean(authStore.customer?.isCheckoutProfileComplete),
 )
+
+watch([step, completedOrder], () => {
+  panel.value?.scrollTo({ top: 0 })
+  copyStatus.value = ''
+}, { flush: 'post' })
 
 watch(checkoutModalOpen, async (isOpen) => {
   if (!isOpen) return
@@ -178,7 +206,7 @@ async function confirmOrder() {
 
 <template>
   <div v-if="checkoutModalOpen" class="checkout-layer" role="presentation" @click.self="close">
-    <section class="checkout-modal" role="dialog" aria-modal="true" aria-label="Finalizar compra">
+    <section ref="panel" class="checkout-modal" role="dialog" aria-modal="true" aria-label="Finalizar compra">
       <button class="checkout-close" type="button" aria-label="Cerrar checkout" @click="close">×</button>
 
       <div v-if="completedOrder" class="checkout-success">
@@ -189,6 +217,8 @@ async function confirmOrder() {
           <div class="nequi-info">
             <p>Transfiere <strong>{{ formatCurrency(completedOrder.totalAmount) }} COP</strong> al Nequi</p>
             <strong class="nequi-phone">{{ nequi.nequiNumber }}</strong>
+              <button type="button" class="copy-number" @click="copyNequi">Copiar número</button>
+              <small v-if="copyStatus" role="status">{{ copyStatus }}</small>
           </div>
           <p>Envía el comprobante de pago al WhatsApp <strong>{{ nequi.whatsappNumber }}</strong>
             con el número de pedido <strong>#{{ completedOrder.orderNumber }}</strong>.
@@ -210,6 +240,7 @@ async function confirmOrder() {
           <div :class="{ active: step >= 3 }"><span>3</span><strong>Pago</strong></div>
         </header>
 
+        <div class="mobile-total"><span>Total del pedido</span><strong>{{ formatCurrency(total) }}</strong></div>
         <div class="checkout-content">
           <main class="checkout-main">
             <button class="back-link" type="button" @click="returnToCart">← Volver al carrito</button>
@@ -229,7 +260,7 @@ async function confirmOrder() {
                   <input v-model.trim="personalForm.documentId" inputmode="numeric" required placeholder="Número de documento" />
                 </label>
                 <label>Teléfono / móvil
-                  <input v-model.trim="personalForm.phone" autocomplete="tel" required placeholder="300 000 0000" />
+                  <input v-model.trim="personalForm.phone" type="tel" autocomplete="tel" required placeholder="300 000 0000" />
                 </label>
                 <label>Fecha de nacimiento
                   <input v-model="personalForm.birthDate" type="date" required />
@@ -294,6 +325,8 @@ async function confirmOrder() {
               <div v-if="nequi" class="nequi-info" aria-live="polite">
                 <span>Nequi de La Cantina</span>
                 <strong class="nequi-phone">{{ nequi.nequiNumber }}</strong>
+              <button type="button" class="copy-number" @click="copyNequi">Copiar número</button>
+              <small v-if="copyStatus" role="status">{{ copyStatus }}</small>
                 <p>Confirma el pedido antes de transferir. Después, envía el comprobante y el número de pedido al WhatsApp <strong>{{ nequi.whatsappNumber }}</strong> para que validemos el pago y enviemos tus productos.</p>
               </div>
               <p v-if="paymentsStore.methodsError" class="form-error">{{ paymentsStore.methodsError }}</p>
@@ -311,7 +344,7 @@ async function confirmOrder() {
             <h2>Resumen de la compra</h2>
             <article v-for="item in cartItems" :key="item.id" class="summary-product">
               <div class="summary-image">
-                <img v-if="item.imageUrl" :src="item.imageUrl" :alt="item.title" />
+                <img v-if="item.imageUrl" loading="lazy" decoding="async" :src="storefrontImage(item.imageUrl)" :alt="item.title" />
                 <span v-else>LC</span>
               </div>
               <div>
@@ -388,4 +421,31 @@ async function confirmOrder() {
 .success-mark { display: grid; width: 60px; height: 60px; place-items: center; border-radius: 50%; background: var(--wine); color: var(--text-on-dark); font-size: 32px; font-weight: 800; }
 @media (max-width: 800px) { .checkout-layer { padding: 0; } .checkout-modal { min-height: 100dvh; max-height: 100dvh; } .checkout-progress { padding: 20px 38px; gap: 4px; } .checkout-progress div { min-width: 74px; font-size: 10px; text-align: center; } .checkout-progress i { width: 10vw; } .checkout-content { grid-template-columns: 1fr; gap: 22px; padding: 28px 20px 40px; } .checkout-summary { padding-top: 0; } }
 @media (max-width: 480px) { .field-grid { grid-template-columns: 1fr; } .field-wide { grid-column: auto; } .checkout-progress { padding-left: 22px; padding-right: 48px; } .checkout-progress div { min-width: 65px; } .checkout-progress strong { max-width: 70px; } }
+
+.mobile-total { display:none }
+.copy-number { color:var(--wine-2); background:white; border-radius:22px; border:1px solid var(--line); min-height:44px; font-weight:800; padding:8px 15px }
+.checkout-progress div.active span { color:white }
+@media(max-width:900px){
+  .checkout-layer { padding:0; grid-template-columns:minmax(0,1fr) }
+  .checkout-modal { height:100dvh; max-height:100dvh; padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom); overscroll-behavior:contain; scroll-padding:70px 0 90px; overflow-wrap:anywhere }
+  .checkout-progress { padding:16px 52px 14px 12px; gap:5px }
+  .checkout-progress div { min-width:0; width:76px; text-align:center; font-size:11px }
+  .checkout-progress i { width:7vw; flex-shrink:1 }
+  .checkout-close { top:calc(10px + env(safe-area-inset-top)); right:8px; width:42px; height:42px }
+  .mobile-total { display:flex; justify-content:space-between; align-items:center; padding:12px 16px; background:var(--bone-2); color:var(--wine-2); position:sticky; top:0; z-index:2 }
+  .checkout-content { grid-template-columns:minmax(0,1fr); gap:22px; padding:14px 14px 28px }
+  .checkout-card,.checkout-success,.checkout-summary,.payment-select,.field-grid label { grid-template-columns:minmax(0,1fr); min-width:0 }
+  .checkout-card { padding:16px; gap:16px; margin-top:10px }
+  .checkout-summary { padding:0 4px }
+  .checkout-actions { flex-wrap:wrap; gap:8px }
+  .checkout-actions button { padding:10px 12px; font-size:13px }
+  .checkout-actions .primary-button { flex:1 }
+  .back-link { min-height:40px }
+  .checkout-success { padding:60px 16px 26px }
+  .checkout-success .whatsapp { width:100%; max-width:420px }
+  .nequi-info { padding:14px; min-width:0 }
+  .summary-product { grid-template-columns:60px minmax(0,1fr) }
+  .summary-image { width:60px; height:60px }
+}
+
 </style>
