@@ -1,4 +1,5 @@
 <script setup>
+import { whatsapp } from '../lib/contact'
 import { computed, onMounted, ref } from 'vue'
 import StoreBannerCarousel from '../components/storefront/StoreBannerCarousel.vue'
 import CategoryCircles from '../components/storefront/CategoryCircles.vue'
@@ -17,7 +18,6 @@ const products = useStorefrontProductsStore()
 const categories = useStorefrontCategoriesStore()
 const banners = useStorefrontBannersStore()
 const local = storefrontEnvironment.storeSlug === 'la-cantina'
-const whatsapp = 'https://wa.me/573187797061'
 const defaults = ['hero','benefits','categories','best','featured','secondary','offers','pick','occasions','brands','recent','info','faq','contact']
 const home = ref({ order: defaults, hidden: [], featured: [], brands: [] })
 const order = computed(() => home.value.order.filter(key => !home.value.hidden.includes(key)))

@@ -1,4 +1,5 @@
 <script setup>
+import { whatsapp } from '../lib/contact'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRouter } from 'vue-router'
@@ -245,26 +246,16 @@ function closeAccountMenuOnOutsideClick(event) {
                 <span>Mis direcciones</span>
                 <svg class="account-menu__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
               </button>
-              <button class="account-menu__item" role="menuitem" type="button" @click="showUnavailableAccountOption">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18M7 15h3" /></svg>
-                <span>Métodos de pago</span>
-                <svg class="account-menu__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
-              </button>
             </div>
 
             <div class="account-menu__divider" aria-hidden="true"></div>
 
             <div class="account-menu__section">
-              <button class="account-menu__item" role="menuitem" type="button" @click="showUnavailableAccountOption">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.12 2.12-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.04 1.56V20.3h-3v-.08a1.7 1.7 0 0 0-1.04-1.56 1.7 1.7 0 0 0-1.88.34l-.06.06-2.12-2.12.06-.06A1.7 1.7 0 0 0 7 15a1.7 1.7 0 0 0-1.56-1.04h-.08v-3h.08A1.7 1.7 0 0 0 7 9.92a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.12-2.12.06.06a1.7 1.7 0 0 0 1.88.34A1.7 1.7 0 0 0 11.7 4.7v-.08h3v.08a1.7 1.7 0 0 0 1.04 1.56 1.7 1.7 0 0 0 1.88-.34l.06-.06 2.12 2.12-.06.06a1.7 1.7 0 0 0-.34 1.88 1.7 1.7 0 0 0 1.56 1.04h.08v3h-.08A1.7 1.7 0 0 0 19.4 15Z" /></svg>
-                <span>Configuración</span>
-                <svg class="account-menu__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
-              </button>
-              <button class="account-menu__item" role="menuitem" type="button" @click="showUnavailableAccountOption">
+              <a class="account-menu__item" role="menuitem" :href="whatsapp" target="_blank" rel="noopener" @click="accountMenuOpen = false">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M9.5 9a2.5 2.5 0 1 1 4.2 1.82c-.96.87-1.7 1.38-1.7 2.68" /><path d="M12 17h.01" /></svg>
                 <span>Ayuda y soporte</span>
                 <svg class="account-menu__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
-              </button>
+              </a>
             </div>
 
             <div class="account-menu__divider" aria-hidden="true"></div>
@@ -567,6 +558,7 @@ header.site {
 }
 
 .account-menu__item {
+  text-decoration: none;
   min-height: 36px;
   display: grid;
   grid-template-columns: 22px minmax(0, 1fr) auto;

@@ -1,4 +1,5 @@
 <script setup>
+import { whatsapp } from '../lib/contact'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import AddressBook from '../components/storefront/AddressBook.vue'
@@ -173,25 +174,15 @@ onMounted(async () => {
               <span>Mis direcciones</span>
               <svg class="nav-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
             </button>
-            <button class="account-nav-link" type="button" @click="showUnavailableSection">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18M7 15h3" /></svg>
-              <span>Métodos de pago</span>
-              <svg class="nav-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
-            </button>
           </nav>
 
           <div class="account-nav-divider" aria-hidden="true"></div>
           <nav class="account-navigation account-navigation--secondary">
-            <button class="account-nav-link" type="button" @click="showUnavailableSection">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.12 2.12-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.04 1.56V20.3h-3v-.08a1.7 1.7 0 0 0-1.04-1.56 1.7 1.7 0 0 0-1.88.34l-.06.06-2.12-2.12.06-.06A1.7 1.7 0 0 0 7 15a1.7 1.7 0 0 0-1.56-1.04h-.08v-3h.08A1.7 1.7 0 0 0 7 9.92a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.12-2.12.06.06a1.7 1.7 0 0 0 1.88.34A1.7 1.7 0 0 0 11.7 4.7v-.08h3v.08a1.7 1.7 0 0 0 1.04 1.56 1.7 1.7 0 0 0 1.88-.34l.06-.06 2.12 2.12-.06.06a1.7 1.7 0 0 0-.34 1.88 1.7 1.7 0 0 0 1.56 1.04h.08v3h-.08A1.7 1.7 0 0 0 19.4 15Z" /></svg>
-              <span>Configuración</span>
-              <svg class="nav-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
-            </button>
-            <button class="account-nav-link" type="button" @click="showUnavailableSection">
+            <a class="account-nav-link" :href="whatsapp" target="_blank" rel="noopener" @click="menuOpen = false">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M9.5 9a2.5 2.5 0 1 1 4.2 1.82c-.96.87-1.7 1.38-1.7 2.68" /><path d="M12 17h.01" /></svg>
               <span>Ayuda y soporte</span>
               <svg class="nav-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
-            </button>
+            </a>
           </nav>
           <div class="account-nav-divider" aria-hidden="true"></div>
           <button class="sign-out" type="button" @click="signOut">
@@ -202,7 +193,7 @@ onMounted(async () => {
         </aside>
 
         <OrderHistory v-if="showingOrders" :key="user.id" />
-        <AddressBook v-else-if="showingAddresses" :key="user.id" />
+        <AddressBook v-else-if="showingAddresses" :key="`addresses-${user.id}`" />
         <section v-else class="profile-content" aria-labelledby="profile-title">
           <template v-if="!editing">
             <section class="account-card" aria-labelledby="personal-information-title">
@@ -283,7 +274,7 @@ onMounted(async () => {
 
 .account-navigation { display: grid; gap: 1px; padding: 0 11px; }
 .account-navigation--secondary { padding-top: 1px; }
-.account-nav-link, .sign-out { display: grid; grid-template-columns: 23px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 42px; width: 100%; padding: 8px 10px; border-radius: 9px; color: #292320; font-size: 14px; font-weight: 600; text-align: left; transition: color .16s ease, background .16s ease; }
+.account-nav-link, .sign-out { text-decoration: none; display: grid; grid-template-columns: 23px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 42px; width: 100%; padding: 8px 10px; border-radius: 9px; color: #292320; font-size: 14px; font-weight: 600; text-align: left; transition: color .16s ease, background .16s ease; }
 .account-nav-link > svg:first-child, .sign-out > svg { width: 21px; height: 21px; }
 .account-nav-link:hover { background: #fbf5f2; color: var(--text-brand-dark); }
 .account-nav-link.active { position: relative; background: linear-gradient(90deg, #fff7f5, #f8f2ef); color: var(--wine); font-weight: 800; }
