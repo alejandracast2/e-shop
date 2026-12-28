@@ -13,7 +13,7 @@ const favoritesStore = useStorefrontFavoritesStore()
 const productsStore = useStorefrontProductsStore()
 const uiStore = useStorefrontUiStore()
 
-const { loading: cartLoading, cartItems } = storeToRefs(cartStore)
+const { loading: cartLoading } = storeToRefs(cartStore)
 const { favoriteCount } = storeToRefs(favoritesStore)
 const { catalogProducts, loadingProducts, productsError } = storeToRefs(productsStore)
 
@@ -21,9 +21,7 @@ const favoriteProducts = computed(() =>
   catalogProducts.value.filter((product) => favoritesStore.isFavorite(product)),
 )
 
-const addedVariantIds = computed(() =>
-  cartItems.value.map((item) => item.variantId).filter(Boolean),
-)
+
 
 onMounted(() => {
   if (favoriteCount.value) {
@@ -34,9 +32,10 @@ onMounted(() => {
 async function handleAddToCart({ product, quantity }) {
   const nextCart = await cartStore.addProductToCart(product, quantity)
 
-  if (nextCart?.id) {
+  if (nextCart?.id && !cartStore.error) {
     uiStore.showToast(`${quantity} x ${product.title} fue agregado a la canasta`)
-    uiStore.openCart()
+  } else {
+    uiStore.showToast(cartStore.error || 'No pudimos agregar el producto')
   }
 }
 </script>
@@ -53,7 +52,6 @@ async function handleAddToCart({ product, quantity }) {
       :loading="loadingProducts && favoriteCount > 0"
       :error="productsError"
       :cart-loading="cartLoading"
-      :added-variant-ids="addedVariantIds"
       empty-message="No tienes productos favoritos guardados."
       @add-to-cart="handleAddToCart"
     />

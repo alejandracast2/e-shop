@@ -26,6 +26,7 @@ const createEmptyForm = () => ({
   endsAt: '',
 })
 
+const editor = ref(false)
 const banners = ref([])
 const loading = ref(false)
 const saving = ref(false)
@@ -129,6 +130,7 @@ const normalizeOptional = (value) => {
 const toIsoDate = (value) => (value ? new Date(value).toISOString() : null)
 
 const resetForm = () => {
+  editor.value = false
   target.value = 'none'
   phone.value = false
   Object.assign(form, createEmptyForm())
@@ -225,6 +227,7 @@ const saveBanner = async () => {
 }
 
 const editBanner = (banner) => {
+  editor.value = true
   editingId.value = banner.id
   phone.value = false
   form.placement = banner.placement || 'main'
@@ -300,9 +303,14 @@ const publicationStatus = (banner) => {
   <PageHeader
     title="Banners"
     description="Crea promociones por tienda, define su visibilidad y programa su vigencia."
-  />
+  >
+    <template #actions>
+      <button v-if="!editor" class="btn btn-primary" @click="resetForm(); editor = true; feedback = ''">+ Nuevo banner</button>
+      <button v-else class="btn btn-ghost" :disabled="saving || uploading" @click="resetForm">Volver a la lista</button>
+    </template>
+  </PageHeader>
 
-  <div
+  <div role="status"
     v-if="feedback"
     class="status-message fade-in"
     :class="feedbackType === 'error' ? 'status-message--error' : 'status-message--success'"
@@ -310,16 +318,14 @@ const publicationStatus = (banner) => {
     {{ feedback }}
   </div>
 
-  <section class="banner-layout fade-in">
+  <section v-if="editor" class="banner-layout fade-in">
     <form class="panel" @submit.prevent="saveBanner">
       <div class="form-heading">
         <div>
           <h2>{{ editingId ? 'Editar banner' : 'Nuevo banner' }}</h2>
           <p class="muted">Sube imágenes JPG, PNG o WebP de hasta 5 MB o pega una URL.</p>
         </div>
-        <button v-if="editingId" class="btn btn-ghost" type="button" :disabled="saving" @click="resetForm">
-          Cancelar
-        </button>
+
       </div>
 
       <label class="checkbox-row">
@@ -428,7 +434,7 @@ const publicationStatus = (banner) => {
     </article>
   </section>
 
-  <section v-if="loading" class="panel fade-in">
+  <section v-else-if="loading" class="panel fade-in">
     <p class="muted">Cargando banners...</p>
   </section>
 
@@ -442,7 +448,7 @@ const publicationStatus = (banner) => {
     </div>
 
     <div v-if="banners.length" class="table-wrap">
-      <table class="table banner-table">
+      <table class="table banner-table responsive">
         <thead>
           <tr>
             <th>Imagen</th>
@@ -466,7 +472,7 @@ const publicationStatus = (banner) => {
               <strong>{{ banner.title }}</strong><div class="muted">{{ placements[banner.placement] }}</div>
               <p v-if="banner.subtitle" class="cell-copy">{{ banner.subtitle }}</p>
             </td>
-            <td>
+            <td data-label="Destino">
               <template v-if="banner.ctaUrl">
                 <strong>{{ banner.imageOnly ? 'Imagen enlazada' : banner.ctaLabel }}</strong>
                 <span v-if="banner.ctaUrl.startsWith('/')" class="destination-link" :title="banner.ctaUrl">{{ banner.ctaUrl }}</span>
@@ -476,17 +482,17 @@ const publicationStatus = (banner) => {
               </template>
               <span v-else>-</span>
             </td>
-            <td>{{ banner.clicks || 0 }}</td>
-            <td>
+            <td data-label="Clics">{{ banner.clicks || 0 }}</td>
+            <td data-label="Orden">
               <button type="button" :disabled="saving || !index" aria-label="Subir banner" @click="move(banner.id, index - 1)">↑</button>
               {{ banner.position }}
               <button type="button" :disabled="saving || index === banners.length - 1" aria-label="Bajar banner" @click="move(banner.id, index + 1)">↓</button>
             </td>
-            <td>
+            <td data-label="Vigencia">
               <div>{{ banner.startsAt ? new Date(banner.startsAt).toLocaleString() : 'Inmediata' }}</div>
               <div class="muted">{{ banner.endsAt ? `Hasta ${new Date(banner.endsAt).toLocaleString()}` : 'Sin fecha final' }}</div>
             </td>
-            <td><span class="pill">{{ publicationStatus(banner) }}</span></td>
+            <td data-label="Estado"><span class="pill">{{ publicationStatus(banner) }}</span></td>
             <td>
               <div class="actions-row">
                 <button class="btn btn-ghost" type="button" @click="editBanner(banner)">Editar</button>
@@ -598,7 +604,7 @@ h2 {
 }
 
 .banner-table {
-  min-width: 1120px;
+  min-width: 950px;
 }
 
 .banner-thumb {
@@ -647,4 +653,21 @@ h2 {
 .banner-table button[aria-label] { cursor: pointer; padding: 5px; }
 .image-preview.artwork { aspect-ratio: auto; border-radius: 0; background: transparent; }
 .image-preview.artwork img { position: static; height: auto; object-fit: contain; }
+
+.image-preview:not(.artwork) { background:#003da5; aspect-ratio:3.2 }
+.image-preview:not(.artwork) img { left:auto; right:0; width:46%; object-fit:cover; object-position:center 53%; clip-path:polygon(9% 0,100% 0,100% 100%,0 100%) }
+.image-preview:not(.artwork) .image-preview__overlay { background:none; padding:5%; width:54%; font-size:1.65cqw }
+.image-preview__overlay > * { max-width:100% }
+.image-preview__overlay strong { font:900 5cqw/1.05 Montserrat, sans-serif; letter-spacing:-.045em; text-wrap:balance }
+.preview-cta { color:#00245d; background:#ffca28; border-radius:6px }
+.image-preview.phone:not(.compact,.artwork) { aspect-ratio:4/5 }
+.image-preview.phone:not(.compact,.artwork) img { height:49%; width:100%; clip-path:none }
+.image-preview.phone:not(.compact,.artwork) .image-preview__overlay { top:49%; width:100%; font-size:4cqw; align-content:center }
+.phone .image-preview__overlay strong { font-size:8cqw }
+.image-preview.compact:not(.artwork) { aspect-ratio:2.4; background:#eaf2ff }
+.image-preview.compact:not(.artwork) img { width:36%; object-fit:contain; clip-path:none; mix-blend-mode:multiply; padding:3% }
+.image-preview.compact .image-preview__overlay { width:64%; color:#00245d; font-size:2.5cqw }
+.compact .image-preview__overlay strong { font-size:6cqw }
+.compact .image-preview__overlay span:not(.preview-cta) { order:-1; text-transform:uppercase }
+.compact .preview-cta { background:none; padding:0 }
 </style>

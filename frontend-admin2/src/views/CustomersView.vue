@@ -50,7 +50,7 @@ const filteredCustomers = computed(() => {
 <template>
   <PageHeader
     title="Clientes"
-    description="Listado de compradores registrados para la store seleccionada."
+    description="Consulta los datos de contacto de tus clientes."
   />
 
   <div v-if="errorMessage" class="status-message status-message--error fade-in">{{ errorMessage }}</div>
@@ -59,7 +59,7 @@ const filteredCustomers = computed(() => {
     <div class="field-grid">
       <label class="field">
         <span>Buscar cliente</span>
-        <input v-model.trim="search" type="text" placeholder="Nombre, email o telefono" />
+        <input v-model.trim="search" type="search" placeholder="Nombre, correo o teléfono" />
       </label>
     </div>
   </section>
@@ -70,24 +70,24 @@ const filteredCustomers = computed(() => {
 
   <section v-else class="panel fade-in">
     <div v-if="filteredCustomers.length" class="table-wrap">
-      <table class="table">
+      <table class="table responsive">
         <thead>
           <tr>
             <th>Nombre</th>
-            <th>Email</th>
-            <th>Telefono</th>
+            <th>Correo</th>
+            <th>Teléfono</th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="customer in filteredCustomers" :key="customer.id">
             <td>{{ customer.fullName }}</td>
-            <td>{{ customer.email || '--' }}</td>
-            <td>{{ customer.phone || '--' }}</td>
+            <td data-label="Correo">{{ customer.email || '--' }}</td>
+            <td data-label="Teléfono">{{ customer.phone || '--' }}</td>
           </tr>
         </tbody>
       </table>
     </div>
 
-    <div v-else class="empty-state">No hay clientes que coincidan con la busqueda.</div>
+    <div v-else class="empty-state">No hay clientes que coincidan con la búsqueda.</div>
   </section>
 </template>

@@ -1,4 +1,6 @@
 <script setup>
+import { useStorefrontCartStore } from '../../stores/storefrontCart'
+import { useStorefrontUiStore } from '../../stores/storefrontUi'
 import ProductPhoto from './ProductPhoto.vue'
 import { computed, ref } from 'vue'
 
@@ -20,10 +22,6 @@ const props = defineProps({
   cartLoading: {
     type: Boolean,
     default: false,
-  },
-  addedVariantIds: {
-    type: Array,
-    default: () => [],
   },
   showFavoriteButton: {
     type: Boolean,
@@ -59,51 +57,27 @@ const emit = defineEmits(['add-to-cart'])
 
 const favoritesStore = useStorefrontFavoritesStore()
 
-const selectedQuantities = ref({})
+const cart = useStorefrontCartStore()
+const ui = useStorefrontUiStore()
+const selection = ref({})
+const lines = computed(() => new Map(cart.cartItems.map(item => [item.variantId, item])))
+const cards = computed(() => props.products.map(product => {
+  const choice = product.options?.find(v => v.variantId === selection.value[product.id])
+  const current = choice ? { ...product, ...choice } : product
+  return { ...current, line: lines.value.get(current.variantId) }
+}))
 
-const addedVariantIdSet = computed(() =>
-  new Set(props.addedVariantIds.filter(Boolean).map((id) => String(id))),
-)
+async function adjust(product, delta) {
+  if (cart.loading || !product.line) return
+  const quantity = product.line.quantity + delta
+  if (delta > 0 && quantity > Math.min(product.stock, props.maxQuantity)) return
+  if (quantity === 0) await cart.removeCartItem(product.line)
+  else await cart.changeCartQuantity(product.line, quantity)
+  if (cart.error) ui.showToast(cart.error)
+}
 
 function getProductTags(product) {
   return Array.isArray(product?.tags) ? product.tags : []
-}
-
-function getProductKey(product) {
-  return product?.variantId || product?.id
-}
-
-function normalizeQuantity(value) {
-  const quantity = Number.parseInt(value, 10)
-  const safeQuantity = Number.isFinite(quantity) && quantity > 0 ? quantity : 1
-
-  if (!Number.isFinite(props.maxQuantity) || props.maxQuantity < 1) {
-    return safeQuantity
-  }
-
-  return Math.min(safeQuantity, props.maxQuantity)
-}
-
-function getSelectedQuantity(product) {
-  return selectedQuantities.value[getProductKey(product)] || 1
-}
-
-function setSelectedQuantity(product, value) {
-  const key = getProductKey(product)
-  if (!key) return
-
-  selectedQuantities.value = {
-    ...selectedQuantities.value,
-    [key]: normalizeQuantity(value),
-  }
-}
-
-function decrementQuantity(product) {
-  setSelectedQuantity(product, Math.max(1, getSelectedQuantity(product) - 1))
-}
-
-function incrementQuantity(product) {
-  setSelectedQuantity(product, getSelectedQuantity(product) + 1)
 }
 
 function formatCurrency(value) {
@@ -126,10 +100,6 @@ function isNewTag(tag) {
   return String(tag || '').toLowerCase() === 'nuevo'
 }
 
-function isProductAdded(product) {
-  return Boolean(product?.variantId) && addedVariantIdSet.value.has(String(product.variantId))
-}
-
 function isFavorite(product) {
   return favoritesStore.isFavorite(product)
 }
@@ -137,7 +107,7 @@ function isFavorite(product) {
 function handleAddToCart(product) {
   emit('add-to-cart', {
     product,
-    quantity: getSelectedQuantity(product),
+    quantity: 1,
   })
 }
 
@@ -154,7 +124,7 @@ function handleToggleFavorite(product) {
   </div>
 
   <div v-else class="catalog-grid">
-    <article v-for="product in products" :key="product.id" class="product-card">
+    <article v-for="product in cards" :key="product.id" class="product-card">
       <div class="tags">
         <div v-if="getProductTags(product).length" class="tag-list">
           <span v-for="tag in getProductTags(product)" :key="tag" class="ptag" :class="{
@@ -164,7 +134,6 @@ function handleToggleFavorite(product) {
             {{ tag }}
           </span>
         </div>
-        <span v-if="isProductAdded(product)" class="ptag added">En carrito</span>
       </div>
 
       <button v-if="showFavoriteButton" class="fav" :class="{ on: isFavorite(product) }" type="button"
@@ -182,35 +151,28 @@ function handleToggleFavorite(product) {
         <ProductPhoto :product="product" />
       </RouterLink>
 
-      <div class="pprice">
-        <span class="now">{{ formatCurrency(product.price) }}</span>
-        <span v-if="product.discountPercent" class="was">
-          {{ formatCurrency(product.basePrice) }}
-        </span>
-      </div>
       <h3 class="pname"><RouterLink :to="{name:'products',query:{product:product.id}}">{{ product.title }}</RouterLink></h3>
-
       <div class="pactions">
-        <div class="qty">
-          <button type="button" :disabled="!product.variantId || cartLoading || getSelectedQuantity(product) <= 1"
-            aria-label="Disminuir cantidad" @click="decrementQuantity(product)">
-            -
-          </button>
-          <input type="number" aria-label="Cantidad" inputmode="numeric" min="1" step="1" :max="maxQuantity" :disabled="!product.variantId || cartLoading"
-            :value="getSelectedQuantity(product)" @change="setSelectedQuantity(product, $event.target.value)" />
-          <button type="button" :disabled="!product.variantId || cartLoading" aria-label="Aumentar cantidad" @click="incrementQuantity(product)">
-            +
-          </button>
+        <select v-if="product.options?.length > 1" :aria-label="'Presentación de ' + product.title"
+          :value="product.variantId" @change="selection[product.id] = $event.target.value">
+          <option v-for="option in product.options" :key="option.variantId" :value="option.variantId">
+            {{ option.presentation }}{{ option.available ? '' : ' · Agotado' }}
+          </option>
+        </select>
+        <span v-else class="size">{{ product.presentation || 'Sin presentación' }}</span>
+        <div class="pprice" v-if="product.variantId">
+          <span class="now">{{ formatCurrency(product.price) }}</span>
+          <del v-if="product.discountPercent" class="was">{{ formatCurrency(product.basePrice) }}</del>
         </div>
-        <button class="addbtn" :class="{ added: isProductAdded(product) }" type="button"
-          :disabled="!product.variantId || cartLoading" @click="handleAddToCart(product)">
-          <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path fill-rule="evenodd" clip-rule="evenodd"
-              d="M2 1C1.44772 1 1 1.44772 1 2C1 2.55228 1.44772 3 2 3H3.21922L6.78345 17.2569C5.73276 17.7236 5 18.7762 5 20C5 21.6569 6.34315 23 8 23C9.65685 23 11 21.6569 11 20C11 19.6494 10.9398 19.3128 10.8293 19H15.1707C15.0602 19.3128 15 19.6494 15 20C15 21.6569 16.3431 23 18 23C19.6569 23 21 21.6569 21 20C21 18.3431 19.6569 17 18 17H8.78078L8.28078 15H18C20.0642 15 21.3019 13.6959 21.9887 12.2559C22.6599 10.8487 22.8935 9.16692 22.975 7.94368C23.0884 6.24014 21.6803 5 20.1211 5H5.78078L5.15951 2.51493C4.93692 1.62459 4.13696 1 3.21922 1H2ZM18 13H7.78078L6.28078 7H20.1211C20.6742 7 21.0063 7.40675 20.9794 7.81078C20.9034 8.9522 20.6906 10.3318 20.1836 11.3949C19.6922 12.4251 19.0201 13 18 13ZM18 20.9938C17.4511 20.9938 17.0062 20.5489 17.0062 20C17.0062 19.4511 17.4511 19.0062 18 19.0062C18.5489 19.0062 18.9938 19.4511 18.9938 20C18.9938 20.5489 18.5489 20.9938 18 20.9938ZM7.00617 20C7.00617 20.5489 7.45112 20.9938 8 20.9938C8.54888 20.9938 8.99383 20.5489 8.99383 20C8.99383 19.4511 8.54888 19.0062 8 19.0062C7.45112 19.0062 7.00617 19.4511 7.00617 20Z"
-              fill="currentColor" />
-          </svg>
-          {{ product.variantId ? (cartLoading ? 'Actualizando...' : 'Agregar') : 'Sin variante' }}
-        </button>
+        <span class="stock" :class="{ unavailable: !product.available }">{{ product.stockLabel }}</span>
+        <div v-if="product.line" class="qty">
+          <button type="button" :disabled="cartLoading" :aria-label="(product.line.quantity === 1 ? 'Quitar ' : 'Restar ') + product.title" @click="adjust(product,-1)">−</button>
+          <output aria-live="polite">{{ product.line.quantity }}</output>
+          <button type="button" :disabled="cartLoading || product.line.quantity >= Math.min(product.stock, maxQuantity)"
+            :aria-label="'Sumar ' + product.title" @click="adjust(product,1)">+</button>
+        </div>
+        <button v-else class="addbtn" type="button" :disabled="!product.available || cartLoading"
+          @click="handleAddToCart(product)">{{ product.available ? '+ Agregar' : 'Agotado' }}</button>
       </div>
     </article>
   </div>
@@ -241,14 +203,12 @@ function handleToggleFavorite(product) {
 
 .product-card {
   background: #fff;
-  padding: 18px 16px 16px;
+  padding: 8px;
+  min-width:0;
   display: flex;
   flex-direction: column;
   position: relative;
-  border-radius: 10px;
-  border: 1px solid var(--line-2);
-  box-shadow: 0 1px 2px rgba(18, 16, 15, 0.04);
-  transition: 0.2s box-shadow, 0.2s transform;
+
 }
 
 .fav {
@@ -329,8 +289,8 @@ function handleToggleFavorite(product) {
 
 .pprice .now {
   font-family: var(--font-sans);
-  font-size: 19px;
-  font-weight: 700;
+  font-size: 22px;
+  font-weight: 800;
   letter-spacing: -0.01em;
   color: var(--text-primary);
 }
@@ -347,7 +307,7 @@ function handleToggleFavorite(product) {
   font-size: 14px;
   line-height: 1.3;
   font-weight: 400;
-  margin: 0 0 12px;
+  margin: 0 0 8px;
   letter-spacing: 0;
   color: var(--text-primary);
   min-height: 38px;
@@ -365,7 +325,7 @@ function handleToggleFavorite(product) {
   align-items: center;
   justify-content: space-between;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: 8px;
   padding: 3px;
 }
 
@@ -380,10 +340,7 @@ function handleToggleFavorite(product) {
   background: var(--bone-4);
 }
 
-.qty button:last-of-type {
-  background: var(--ink);
-  color: var(--text-on-dark);
-}
+.qty button:last-of-type { background:var(--wine-wash) }
 
 .qty button:hover {
   filter: brightness(1.1);
@@ -395,33 +352,16 @@ function handleToggleFavorite(product) {
   filter: none;
 }
 
-.qty input {
-  flex: 1;
-  text-align: center;
-  border: 0;
-  background: transparent;
-  font-family: var(--font-sans);
-  font-size: 14px;
-  font-weight: 500;
-  -moz-appearance: textfield;
-  outline: none;
-}
-
-.qty input::-webkit-outer-spin-button,
-.qty input::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
-}
-
 .addbtn {
   width: 100%;
   padding: 10px 16px;
-  border-radius: 999px;
-  background: var(--wine);
-  color: var(--text-on-dark);
+  min-height:44px;
+  border-radius: 8px;
+  background: var(--text-accent);
+  color: var(--ink);
   font-size: 13px;
   letter-spacing: 0.01em;
-  font-weight: 500;
+  font-weight: 800;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -430,12 +370,7 @@ function handleToggleFavorite(product) {
 }
 
 .addbtn:hover {
-  background: var(--wine-2);
-}
-
-.addbtn.added {
-  background: var(--wine-3);
-  color: var(--text-on-dark);
+  background: var(--accent-hover);
 }
 
 .addbtn:disabled {
@@ -448,16 +383,15 @@ function handleToggleFavorite(product) {
   height: 15px;
 }
 
-.product-card, .qty input { min-width:0 }
+.product-card { min-width:0 }
 @media(max-width:760px){
   .catalog-grid { gap:12px 10px; grid-template-columns:repeat(2,minmax(0,1fr)) }
-  .product-card { padding:10px; border-radius:15px }
+
   .tags { top:10px; max-width:calc(100% - 42px); pointer-events:none }
   .ptag { font-size:10px; padding:4px 6px; overflow-wrap:anywhere; align-self:flex-start }
   .fav { top:1px; right:1px; width:42px; height:42px; background:#ffffffde }
   .product-visual { min-height:0; height:clamp(148px,44vw,240px); border-radius:10px }
   .product-visual { margin:0 0 8px }
-
 
   .pprice { flex-wrap:wrap; gap:2px 6px; margin-bottom:4px; line-height:1.25 }
   .pprice .now { font-size:clamp(16px,4.6vw,20px); font-weight:800 }
@@ -465,8 +399,27 @@ function handleToggleFavorite(product) {
   .pname { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; min-height:2.6em; font-size:14px; font-weight:600; margin-bottom:10px }
   .qty { padding:2px }
   .qty button { width:36px; height:36px; font-size:19px; flex:none }
-  .qty input { width:32px; padding:0 }
+
   .addbtn { padding:9px 4px; min-height:44px; gap:5px; font-weight:700 }
   .addbtn:active,.fav:active { transform:scale(.96) }
+}
+
+.product-visual { height:clamp(175px,17vw,225px); margin-bottom:10px }
+.pname { font-weight:700; font-size:16px; color:var(--ink); min-height:2.6em }
+.pname a:hover { text-decoration:underline }
+.pactions { gap:6px }
+.pactions select,.size { width:100%; min-width:0; height:38px; color:var(--ink-3); font:600 14px var(--font-sans) }
+.pactions select { border:1px solid var(--line); border-radius:6px; background:white; padding:0 6px }
+.size { display:flex; align-items:center }
+.pprice { margin:0; flex-wrap:wrap }
+.stock { color:#18673c; font-size:12px; margin-bottom:4px }
+.unavailable { color:#a02b25 }
+.qty { padding:0; height:44px; border-color:var(--wine); color:var(--ink); font-weight:800 }
+.qty button { width:42px; height:42px; font-size:22px; color:var(--wine) }
+.addbtn:disabled { background:var(--bone-3); opacity:1 }
+@media(max-width:760px){
+  .product-card { padding:4px }
+  .product-visual { height:clamp(144px,40vw,190px) }
+  .pname { font-size:14px }
 }
 </style>

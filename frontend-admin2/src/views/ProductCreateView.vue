@@ -2,6 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import PageHeader from '@/components/PageHeader.vue'
+import { presentationRow, changes } from '@/utils/presentations'
 import ProductForm from '@/components/ProductForm.vue'
 import { useAdminStore } from '@/stores/admin'
 import { useAuthStore } from '@/stores/auth'
@@ -19,20 +20,19 @@ const saving = ref(false)
 const errorMessage = ref('')
 const categoriesRaw = ref([])
 const productTypes = ref([])
+const definition = ref(null)
 
 const form = reactive({
   title: '',
   slug: '',
   brand: '',
-  sku: '',
-  barcode: '',
+  variants: [presentationRow()],
   categoryId: '',
   productTypeId: '',
   description: '',
   images: [],
   tagsText: '',
-  price: 0,
-  stock: 0,
+
   status: 'active',
 })
 
@@ -50,7 +50,7 @@ const categoryOptions = computed(() => flattenCategoryOptions(categoriesRaw.valu
 const stockHint = computed(() =>
   auth.canManageInventory
     ? ''
-    : 'Tu rol puede crear el producto, pero el stock solo lo puede ajustar un tenant_owner o store_admin.',
+    : 'Solo el propietario o el administrador pueden ajustar el inventario.',
 )
 
 const loadDependencies = async () => {
@@ -60,13 +60,15 @@ const loadDependencies = async () => {
   errorMessage.value = ''
 
   try {
-    const [categoryPayload, typePayload] = await Promise.all([
+    const [categoryPayload, typePayload, attributes] = await Promise.all([
       admin.authorizedRequest('/admin/categories'),
       admin.authorizedRequest('/admin/product-types'),
+      admin.authorizedRequest('/admin/attributes'),
     ])
 
     categoriesRaw.value = Array.isArray(categoryPayload) ? categoryPayload : []
     productTypes.value = Array.isArray(typePayload) ? typePayload : []
+    definition.value = attributes.find(a => a.code === 'presentacion')
   } catch (error) {
     errorMessage.value = toErrorMessage(error, 'No se pudieron cargar las dependencias del formulario.')
   } finally {
@@ -87,7 +89,7 @@ const createProduct = async () => {
   errorMessage.value = ''
 
   try {
-    const payload = await admin.authorizedRequest('/admin/products', {
+    await admin.authorizedRequest('/admin/products', {
       method: 'POST',
       body: {
         title: form.title,
@@ -99,25 +101,9 @@ const createProduct = async () => {
         status: form.status,
         categoryId: form.categoryId || undefined,
         productTypeId: form.productTypeId || undefined,
-        variants: [
-          {
-            sku: form.sku || undefined,
-            barcode: form.barcode || undefined,
-            price: form.price,
-            isActive: true,
-          },
-        ],
+        presentations: changes(form.variants, auth.canManageInventory, definition.value),
       },
     })
-
-    const variantId = payload?.variants?.[0]?.id
-
-    if (variantId && auth.canManageInventory) {
-      await admin.authorizedRequest(`/admin/inventory/variants/${variantId}/stock`, {
-        method: 'POST',
-        body: { onHand: form.stock },
-      })
-    }
 
     await router.push({ name: 'products' })
   } catch (error) {
@@ -131,7 +117,7 @@ const createProduct = async () => {
 <template>
   <PageHeader
     title="Nuevo producto"
-    description="Crea un item nuevo reutilizando categorias, tipos y la misma API admin."
+    description="Completa la información del producto y elige si lo publicas o lo guardas como borrador."
   />
 
   <div v-if="loadingData" class="panel fade-in">
@@ -141,6 +127,7 @@ const createProduct = async () => {
   <ProductForm
     v-else
     :form="form"
+    :definition="definition"
     :categories="categoryOptions"
     :product-types="productTypes"
     :loading="saving"

@@ -31,9 +31,7 @@ import CheckoutModal from './components/storefront/CheckoutModal.vue'
 <style scoped>
 :global(body) {
   margin: 0;
-  background:
-    radial-gradient(circle at top left, rgba(179, 38, 30, 0.08), transparent 22%),
-    linear-gradient(180deg, #faf7f2, #f4ede3 42%, #fbf9f6);
+  background: var(--white);
   color: var(--text-primary);
   font-family: var(--font-sans);
 }
@@ -51,21 +49,21 @@ import CheckoutModal from './components/storefront/CheckoutModal.vue'
   background: var(--ink);
   color: var(--text-on-dark);
   font-size: 12px;
-  letter-spacing: .14em;
+  letter-spacing: .06em;
   text-transform: uppercase;
   padding: 9px 0;
   text-align: center;
 }
 
 .announce span {
-  opacity: .7;
+  font-weight: 600;
   margin: 0 18px
 }
 
 .announce strong {
   color: var(--text-accent);
-  font-weight: 500;
-  letter-spacing: .18em
+  font-weight: 800;
+  letter-spacing: .04em
 }
 
 

@@ -1,12 +1,11 @@
 <template>
     <div v-if="!ageConfirmed" class="age-gate">
         <div class="inner">
-            <div class="mark">LC</div>
+            <img class="mark" src="/cantina.svg?v=2" alt="">
             <h2>La Cantina</h2>
-            <p>Para entrar a nuestra bodega, confirma que eres mayor de edad. La venta de bebidas alcohólicas a menores
-                es prohibida (Ley 124 de 1994).</p>
+            <p>Confirma que tienes 18 años o más para entrar. Está prohibida la venta de bebidas alcohólicas a menores de edad (Ley 124 de 1994).</p>
             <div class="buttons">
-                <button class="b-yes" @click="confirmAge">Sí, soy mayor</button>
+                <button class="b-yes" @click="confirmAge">Tengo 18 años o más</button>
                 <a href="https://www.google.com" class="b-no">Salir</a>
             </div>
         </div>
@@ -53,20 +52,7 @@ function confirmAge() {
   padding: 48px 32px
 }
 
-.age-gate .mark {
-  width: 68px;
-  height: 68px;
-  border-radius: 50%;
-  margin: 0 auto 24px;
-  background: var(--wine);
-  color: var(--text-on-dark);
-  display: grid;
-  place-items: center;
-  font-family: var(--font-display);
-  font-style: italic;
-  font-weight: 700;
-  font-size: 34px;
-}
+.age-gate .mark { width:84px; margin:0 auto 18px }
 
 .age-gate h2 {
   font-family: var(--font-display);
@@ -77,7 +63,7 @@ function confirmAge() {
 }
 
 .age-gate p {
-  color: rgba(246, 240, 230, .72);
+  color: #dceaff;
   font-size: 14px;
   line-height: 1.6;
   margin: 0 0 28px
@@ -90,12 +76,12 @@ function confirmAge() {
 }
 
 .age-gate .b-yes {
-  background: var(--bone);
+  background: var(--text-accent);
   color: var(--text-primary);
-  padding: 14px 30px;
-  border-radius: 999px;
+  padding: 14px 12px;
+  border-radius: 8px;
   font-size: 12px;
-  letter-spacing: .18em;
+  letter-spacing: .04em;
   text-transform: uppercase;
   font-weight: 700
 }
@@ -103,15 +89,15 @@ function confirmAge() {
 .age-gate .b-no {
   border: 1px solid rgba(250, 247, 242, .3);
   padding: 14px 26px;
-  border-radius: 999px;
+  border-radius: 8px;
   font-size: 12px;
-  letter-spacing: .18em;
+  letter-spacing: .04em;
   text-transform: uppercase;
-  color: rgba(246, 240, 230, .72)
+  color: #dceaff
 }
 
 .age-gate .b-yes:hover {
-  background: var(--wine);
-  color: var(--text-on-dark)
+  background: var(--accent-hover);
+  color: var(--ink)
 }
 </style>

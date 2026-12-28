@@ -180,7 +180,7 @@ onMounted(async () => {
           <nav class="account-navigation account-navigation--secondary">
             <a class="account-nav-link" :href="whatsapp" target="_blank" rel="noopener" @click="menuOpen = false">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M9.5 9a2.5 2.5 0 1 1 4.2 1.82c-.96.87-1.7 1.38-1.7 2.68" /><path d="M12 17h.01" /></svg>
-              <span>Ayuda y soporte</span>
+              <span>Soporte por WhatsApp</span>
               <svg class="nav-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
             </a>
           </nav>
@@ -251,14 +251,14 @@ onMounted(async () => {
 <style scoped>
 .account-view {
   min-height: 720px;
-  background: linear-gradient(118deg, rgba(255, 253, 251, .9), rgba(250, 247, 243, .96));
+  background: var(--bone-2);
 }
 
 .account-layout { width: min(100%, 1480px); margin: 0 auto; padding: 24px 34px 64px; }
 .account-intro { margin: 0 0 30px; }
 .breadcrumb { display: flex; align-items: center; gap: 7px; margin: 0 0 11px; color: #8b8987; font-size: 11px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
 .breadcrumb svg { width: 13px; height: 13px; color: #aaa6a2; }
-.account-intro h1 { margin: 0; color: #1f1b19; font-family: var(--font-display); font-size: clamp(38px, 3vw, 48px); font-weight: 700; line-height: 1; letter-spacing: -.055em; }
+.account-intro h1 { margin: 0; color: var(--ink); font-family: var(--font-display); font-size: clamp(38px, 3vw, 48px); font-weight: 700; line-height: 1; letter-spacing: -.055em; }
 .account-intro h1 em { color: var(--wine); font-weight: 500; }
 .account-intro > p:last-child { margin: 8px 0 0; color: #77716d; font-size: 14px; }
 
@@ -266,7 +266,7 @@ onMounted(async () => {
 .account-sidebar, .account-card { border: 1px solid rgba(51, 39, 34, .08); border-radius: 13px; background: rgba(255, 255, 255, .9); box-shadow: 0 3px 10px rgba(39, 27, 21, .055); }
 .account-sidebar { padding: 18px 0 14px; overflow: hidden; }
 .account-user { display: flex; align-items: center; gap: 16px; padding: 0 18px 14px; }
-.account-user__avatar { display: grid; width: 80px; height: 80px; flex: 0 0 auto; place-items: center; border-radius: 50%; background: radial-gradient(circle at 35% 25%, #fff, #f4ebe7); color: #1f1b19; }
+.account-user__avatar { display: grid; width: 80px; height: 80px; flex: 0 0 auto; place-items: center; border-radius: 50%; background: var(--wine-wash); color: var(--ink); }
 .account-user__avatar svg { width: 42px; height: 42px; }
 .account-user strong, .account-user span:not(.account-user__avatar) { display: block; }
 .account-user strong { max-width: 205px; color: #201b18; font-size: 16px; font-weight: 800; line-height: 1.6; }
@@ -276,8 +276,8 @@ onMounted(async () => {
 .account-navigation--secondary { padding-top: 1px; }
 .account-nav-link, .sign-out { text-decoration: none; display: grid; grid-template-columns: 23px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 42px; width: 100%; padding: 8px 10px; border-radius: 9px; color: #292320; font-size: 14px; font-weight: 600; text-align: left; transition: color .16s ease, background .16s ease; }
 .account-nav-link > svg:first-child, .sign-out > svg { width: 21px; height: 21px; }
-.account-nav-link:hover { background: #fbf5f2; color: var(--text-brand-dark); }
-.account-nav-link.active { position: relative; background: linear-gradient(90deg, #fff7f5, #f8f2ef); color: var(--wine); font-weight: 800; }
+.account-nav-link:hover { background: var(--bone-4); color: var(--text-brand-dark); }
+.account-nav-link.active { position: relative; background: var(--wine-wash); color: var(--wine); font-weight: 800; }
 .account-nav-link.active::before { position: absolute; top: 0; bottom: 0; left: -11px; width: 3px; border-radius: 0 2px 2px 0; background: var(--wine); content: ''; }
 .nav-chevron { width: 17px; height: 17px; color: #2c2927; }
 .nav-count { display: grid; min-width: 23px; height: 23px; place-items: center; border-radius: 999px; background: var(--wine); color: var(--white); font-size: 11px; font-weight: 800; }
@@ -314,7 +314,7 @@ onMounted(async () => {
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; padding: 24px 27px 0; }
 .form-grid label { display: grid; gap: 7px; color: #554e49; font-size: 12px; font-weight: 800; }
 .form-grid input { min-height: 46px; width: 100%; border: 1px solid #dcd6d2; border-radius: 8px; padding: 10px 12px; background: #fff; font-size: 14px; outline: 0; transition: border-color .16s ease, box-shadow .16s ease; }
-.form-grid input:focus { border-color: var(--wine); box-shadow: 0 0 0 3px rgba(179, 38, 30, .13); }
+.form-grid input:focus { border-color: var(--wine); box-shadow: 0 0 0 3px rgba(0, 61, 165, .13); }
 .form-grid input:disabled { cursor: not-allowed; background: #f7f5f3; color: #877f7a; }
 .form-actions { display: flex; justify-content: flex-end; gap: 12px; margin: 28px 27px 0; }
 .cancel-button, .save-profile-button { min-height: 46px; border-radius: 9px; padding: 0 18px; font-size: 13px; font-weight: 800; }

@@ -19,6 +19,7 @@ import { useAdminStore } from '@/stores/admin'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
+  scrollBehavior: (to, from, saved) => saved || (to.path !== from.path ? { top: 0 } : false),
   routes: [
     {
       path: '/login',
@@ -41,7 +42,7 @@ const router = createRouter({
           name: 'dashboard',
           component: DashboardView,
           meta: {
-            title: 'Dashboard',
+            title: 'Inicio',
           },
         },
         {
@@ -73,7 +74,7 @@ const router = createRouter({
           name: 'categories',
           component: CategoriesView,
           meta: {
-            title: 'Categorias',
+            title: 'Categorías',
           },
         },
         {
@@ -183,7 +184,7 @@ router.beforeEach(async (to) => {
 router.afterEach((to) => {
   if (typeof document === 'undefined') return
 
-  const pageTitle = to.meta.title ? `${to.meta.title} | E-Shop Admin` : 'E-Shop Admin'
+  const pageTitle = to.meta.title ? `${to.meta.title} | Administración` : 'Administración'
   document.title = pageTitle
 })
 

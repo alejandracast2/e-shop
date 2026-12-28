@@ -2,9 +2,12 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 
+import { billingFields, saveBillingChanges } from '../../lib/checkoutProfile'
 import DeliveryFields from './DeliveryFields.vue'
-import { changeAddress, deliveryFields } from '../../lib/addresses'
-import { storefrontEnvironment, storefrontImage } from '../../lib/storefrontApi'
+import { changeAddress } from '../../lib/addresses'
+import { defaultAddress, deliveryChange, deliveryFields } from '../../lib/checkoutDelivery'
+import ProductPhoto from './ProductPhoto.vue'
+import { storefrontEnvironment } from '../../lib/storefrontApi'
 import { useStorefrontAuthStore } from '../../stores/storefrontAuth'
 import { useStorefrontCartStore } from '../../stores/storefrontCart'
 import { useStorefrontCheckoutStore } from '../../stores/storefrontCheckout'
@@ -55,7 +58,10 @@ const personalForm = reactive({
 const isLaCantina = storefrontEnvironment.storeSlug === 'la-cantina'
 const addresses = computed(() => authStore.customerProfile?.addresses || [])
 const selection = ref('')
-const saveNew = ref(false)
+const rememberDelivery = ref(true)
+const makeDefault = ref(false)
+const selectedAddress = computed(() => addresses.value.find(row => row.id === selection.value))
+let initialDelivery = null
 const label = ref('')
 const saving = ref(false)
 const deliveryError = ref('')
@@ -70,6 +76,7 @@ const deliveryForm = ref({
 const paymentMethod = ref('')
 const methodNames = { nequi: 'Nequi', bank_transfer: 'Transferencia bancaria', cash: 'Efectivo' }
 const profileError = ref('')
+const loadingProfile = ref(false)
 const completedOrder = computed(() => checkoutResult.value?.order)
 const nequi = computed(() => {
   const method = checkoutResult.value?.paymentMethod ??
@@ -96,13 +103,17 @@ watch(checkoutModalOpen, async (isOpen) => {
   if (!isOpen) return
   checkoutStore.resetCheckout()
   step.value = 1
+  initialDelivery = null
 
+  loadingProfile.value = true
+  Object.assign(personalForm, billingFields())
   await authStore.restoreSession()
   if (authStore.isAuthenticated) {
     await authStore.loadCustomerProfile()
   }
   profileError.value = ''
-  fillPersonalForm()
+  Object.assign(personalForm, billingFields(authStore.customerProfile || authStore.customer, authStore.user))
+  loadingProfile.value = false
 
   const methods = await paymentsStore.loadPaymentMethods()
   paymentMethod.value = methods[0]?.type || ''
@@ -112,22 +123,27 @@ function selectAddress(id) {
   selection.value = id || ''
   const row = addresses.value.find(item => item.id === id)
   deliveryForm.value = deliveryFields(row, authStore.customerProfile || personalForm)
-  saveNew.value = false
+  initialDelivery = { ...deliveryForm.value }
+  rememberDelivery.value = true
+  makeDefault.value = !row || !!row.isDefault
   label.value = ''
   deliveryError.value = ''
 }
 
 function startDelivery() {
-  if (isLaCantina) selectAddress(addresses.value.find(item => item.isDefault)?.id)
+  if (isLaCantina) {
+    if (!initialDelivery) {
+      selectAddress(defaultAddress(addresses.value)?.id)
+    } else {
+      // Keep the delivery draft when returning from billing, including one-off edits.
+      const updated = deliveryFields(selectedAddress.value, authStore.customerProfile)
+      for (const key of ['recipient', 'phone']) {
+        if (deliveryForm.value[key] === initialDelivery[key]) deliveryForm.value[key] = updated[key]
+      }
+      initialDelivery = updated
+    }
+  }
   step.value = 2
-}
-
-function fillPersonalForm() {
-  const profile = authStore.customerProfile || authStore.customer
-  personalForm.name = profile?.fullName || authStore.user?.name || ''
-  personalForm.documentId = profile?.documentId || ''
-  personalForm.phone = profile?.phone || ''
-  personalForm.birthDate = profile?.birthDate || ''
 }
 
 function formatCurrency(value) {
@@ -149,36 +165,36 @@ function returnToCart() {
 }
 
 async function continueFromPersonalData() {
+  if (saving.value || loadingProfile.value || authStore.loading) return
   profileError.value = ''
-  if (profileIsComplete.value) {
+  saving.value = true
+  try {
+    if (!await saveBillingChanges(authStore, personalForm)) {
+      profileError.value = authStore.error || 'No fue posible actualizar tus datos. Inténtalo de nuevo.'
+      return
+    }
     startDelivery()
-    return
+  } finally {
+    saving.value = false
   }
-
-  const response = await authStore.completeAgeProfile({
-    name: personalForm.name || undefined,
-    documentId: personalForm.documentId,
-    phone: personalForm.phone || undefined,
-    birthDate: personalForm.birthDate,
-  })
-  if (!response) {
-    profileError.value = authStore.error || 'No fue posible guardar tus datos personales.'
-    return
-  }
-  await authStore.loadCustomerProfile()
-  startDelivery()
 }
 
 async function continueFromDelivery() {
   if (saving.value) return
-  if (isLaCantina && saveNew.value && !selection.value) {
+  if (isLaCantina) {
     saving.value = true
     deliveryError.value = ''
     try {
-      const id = await changeAddress(authStore.customerProfile, 'POST', '', {
-        ...deliveryForm.value, label: label.value,
+      const profile = authStore.customerProfile
+      if (!profile) throw new Error('No pudimos cargar tus direcciones. Vuelve a facturación e inténtalo de nuevo.')
+      const change = deliveryChange(profile, {
+        id: selection.value, form: deliveryForm.value, label: label.value,
+        remember: rememberDelivery.value, makeDefault: makeDefault.value,
       })
-      selectAddress(id)
+      if (change) {
+        const id = await changeAddress(profile, change.method, change.path, change.body)
+        selectAddress(id)
+      }
     } catch (err) {
       deliveryError.value = err.message
       return
@@ -243,16 +259,17 @@ async function confirmOrder() {
         <div class="mobile-total"><span>Total del pedido</span><strong>{{ formatCurrency(total) }}</strong></div>
         <div class="checkout-content">
           <main class="checkout-main">
-            <button class="back-link" type="button" @click="returnToCart">← Volver al carrito</button>
+            <button class="back-link" type="button" :disabled="saving" @click="returnToCart">← Volver al carrito</button>
 
             <form v-if="step === 1" class="checkout-card" @submit.prevent="continueFromPersonalData">
               <h2>Datos de facturación</h2>
               <p class="account-email">Correo: <strong>{{ authStore.user?.email }}</strong></p>
-              <p v-if="!profileIsComplete" class="checkout-alert">
+              <p v-if="loadingProfile" role="status">Cargando tus datos…</p>
+              <p v-else-if="!profileIsComplete" class="checkout-alert">
                 Completa fecha de nacimiento y cédula para continuar con una compra de licor.
               </p>
-              <p v-if="profileError" class="form-error">{{ profileError }}</p>
-              <div class="field-grid">
+              <p v-if="profileError" role="alert" class="form-error">{{ profileError }}</p>
+              <fieldset class="field-grid billing-fields" :disabled="loadingProfile || saving">
                 <label>Nombre completo
                   <input v-model.trim="personalForm.name" required placeholder="Nombre y apellidos" />
                 </label>
@@ -260,14 +277,14 @@ async function confirmOrder() {
                   <input v-model.trim="personalForm.documentId" inputmode="numeric" required placeholder="Número de documento" />
                 </label>
                 <label>Teléfono / móvil
-                  <input v-model.trim="personalForm.phone" type="tel" autocomplete="tel" required placeholder="300 000 0000" />
+                  <input v-model.trim="personalForm.phone" type="tel" maxlength="40" autocomplete="billing tel" required placeholder="300 000 0000" />
                 </label>
                 <label>Fecha de nacimiento
                   <input v-model="personalForm.birthDate" type="date" required />
                 </label>
-              </div>
-              <button class="primary-button" :disabled="authStore.loading" type="submit">
-                {{ authStore.loading ? 'Guardando…' : 'Continuar con entrega' }}
+              </fieldset>
+              <button class="primary-button" :disabled="loadingProfile || saving || authStore.loading" type="submit">
+                {{ saving ? 'Guardando…' : 'Continuar con entrega' }}
               </button>
             </form>
 
@@ -282,16 +299,25 @@ async function confirmOrder() {
                     <option value="">+ Usar otra dirección</option>
                   </select>
                 </label>
-                <p v-if="selection">Los cambios que hagas aquí solo aplican a este pedido.</p>
                 <DeliveryFields v-model="deliveryForm" />
-                <template v-if="!selection && authStore.customerProfile">
-                  <label><input v-model="saveNew" type="checkbox" /> Guardar esta dirección al continuar</label>
-                  <div v-if="saveNew" class="field-grid">
-                    <label class="field-wide">Nombre de la dirección
-                      <input v-model.trim="label" required maxlength="80" placeholder="Casa, trabajo u otro" />
+                <div class="remember-delivery">
+                  <label>
+                    <input v-model="rememberDelivery" type="checkbox" />
+                    {{ selection ? 'Guardar los cambios en esta dirección' : 'Guardar esta dirección en mi cuenta' }}
+                  </label>
+                  <small v-if="!rememberDelivery">Los datos de entrega se usarán solo para este pedido.</small>
+                  <template v-else>
+                    <label v-if="addresses.length && !selectedAddress?.isDefault">
+                      <input v-model="makeDefault" type="checkbox" /> Usar como predeterminada en próximas compras
                     </label>
-                  </div>
-                </template>
+                    <div v-if="!selection" class="field-grid">
+                      <label class="field-wide">Nombre de la dirección (opcional)
+                        <input v-model.trim="label" maxlength="80" placeholder="Casa, trabajo u otro" />
+                      </label>
+                    </div>
+                    <small>Se guardará en Mis direcciones al continuar al pago.</small>
+                  </template>
+                </div>
                 <p v-if="deliveryError" role="alert">{{ deliveryError }}</p>
               </fieldset>
               <div v-else class="field-grid">
@@ -304,7 +330,7 @@ async function confirmOrder() {
               </div>
               <div class="checkout-actions">
                 <button class="secondary-button" type="button" :disabled="saving" @click="step = 1">Atrás</button>
-                <button class="primary-button" type="submit" :disabled="saving">Continuar al pago</button>
+                <button class="primary-button" type="submit" :disabled="saving">{{ saving ? 'Guardando…' : 'Continuar al pago' }}</button>
               </div>
             </form>
 
@@ -342,17 +368,18 @@ async function confirmOrder() {
 
           <aside class="checkout-summary">
             <h2>Resumen de la compra</h2>
-            <article v-for="item in cartItems" :key="item.id" class="summary-product">
-              <div class="summary-image">
-                <img v-if="item.imageUrl" loading="lazy" decoding="async" :src="storefrontImage(item.imageUrl)" :alt="item.title" />
-                <span v-else>LC</span>
-              </div>
-              <div>
-                <strong>{{ item.title }}</strong>
-                <span>{{ item.quantity }} {{ item.quantity === 1 ? 'unidad' : 'unidades' }}</span>
-                <b>{{ formatCurrency(item.unitPrice * item.quantity) }}</b>
-              </div>
-            </article>
+            <div class="summary-items">
+              <article v-for="item in cartItems" :key="item.id" class="summary-product">
+                <div class="summary-image" aria-hidden="true">
+                  <ProductPhoto :product="item" thumbnail />
+                </div>
+                <div>
+                  <strong>{{ item.title }} {{ item.presentation }}</strong>
+                  <span>{{ item.quantity }} {{ item.quantity === 1 ? 'unidad' : 'unidades' }}</span>
+                  <b>{{ formatCurrency(item.unitPrice * item.quantity) }}</b>
+                </div>
+              </article>
+            </div>
             <div class="summary-line"><span>Subtotal</span><strong>{{ formatCurrency(subtotal) }}</strong></div>
             <div class="summary-line"><span>Gastos de envío</span><strong>{{ shipping ? formatCurrency(shipping) : 'Gratis' }}</strong></div>
             <div class="summary-line summary-total"><span>Total</span><strong>{{ formatCurrency(total) }}</strong></div>
@@ -364,6 +391,7 @@ async function confirmOrder() {
 </template>
 
 <style scoped>
+.billing-fields { border: 0; margin: 0; padding: 0; min-width: 0; }
 .checkout-layer { position: fixed; inset: 0; z-index: 180; display: grid; place-items: center; padding: 24px; background: rgba(14, 12, 11, .66); }
 .checkout-modal { width: min(1180px, 100%); max-height: min(94dvh, 850px); overflow: auto; position: relative; background: #fff; color: var(--text-primary); box-shadow: 0 30px 80px rgba(0,0,0,.3); }
 .checkout-close { position: absolute; top: 14px; right: 16px; z-index: 1; width: 38px; height: 38px; border: 0; border-radius: 50%; background: #efefef; color: var(--text-primary); font-size: 30px; line-height: 1; }
@@ -384,15 +412,18 @@ async function confirmOrder() {
 .checkout-alert { border-radius: 10px; padding: 11px 13px; background: var(--wine-wash); color: var(--text-brand-dark) !important; font-size: 13px; }
 .delivery-options { border:0; min-width:0; margin:0; padding:0; font-size:14px; }
 .delivery-options input[type=checkbox] { accent-color:var(--wine); }
-.delivery-options .field-grid { margin-top:14px; }
+.remember-delivery { display:grid; gap:10px; margin-top:18px; padding-top:14px; border-top:1px solid #ddd; }
+.remember-delivery > label { display:flex; gap:8px; align-items:center; cursor:pointer; }
+.remember-delivery input[type=checkbox] { width:17px; height:17px; flex:none; margin:0; }
+.remember-delivery small { color:var(--text-secondary); }
 .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 17px 12px; }
 .field-grid label, .payment-select { display: grid; gap: 7px; color: var(--text-secondary); font-size: 13px; }
-.field-grid input, .field-grid select, .payment-select select { width: 100%; min-height: 46px; border: 1px solid #ccc8c4; border-radius: 999px; padding: 11px 14px; background: #fff; color: var(--text-primary); font: inherit; outline: none; }
-.field-grid input:focus, .field-grid select:focus, .payment-select select:focus { border-color: var(--wine); box-shadow: 0 0 0 3px rgba(179, 38, 30, .18); }
+.field-grid input, .field-grid select, .payment-select select { width: 100%; min-height: 46px; border: 1px solid #ccc8c4; border-radius: 8px; padding: 11px 14px; background: #fff; color: var(--text-primary); font: inherit; outline: none; }
+.field-grid input:focus, .field-grid select:focus, .payment-select select:focus { border-color: var(--wine); box-shadow: 0 0 0 3px rgba(0, 61, 165, .18); }
 .field-wide { grid-column: 1 / -1; }
 .field-grid small { font-size: 11px; }
-.primary-button, .secondary-button { min-height: 47px; padding: 12px 20px; border-radius: 999px; font: inherit; font-size: 14px; font-weight: 800; }
-.primary-button { border: 0; background: var(--wine); color: var(--text-on-dark); }
+.primary-button, .secondary-button { min-height: 47px; padding: 12px 20px; border-radius: 8px; font: inherit; font-size: 14px; font-weight: 800; }
+.primary-button { border: 0; background: var(--text-accent); color: var(--ink); }
 .primary-button:disabled { opacity: .6; cursor: not-allowed; }
 .secondary-button { border: 1px solid #d5d0cc; background: #fff; color: var(--text-primary); }
 .checkout-actions { display: flex; justify-content: flex-end; gap: 10px; }
@@ -400,7 +431,7 @@ async function confirmOrder() {
 .checkout-summary { align-self: start; display: grid; gap: 17px; padding-top: 44px; }
 .summary-product { display: grid; grid-template-columns: 72px 1fr; gap: 13px; align-items: center; }
 .summary-image { width: 72px; height: 72px; display: grid; place-items: center; overflow: hidden; border-radius: 12px; background: #f6f5f4; color: var(--text-secondary); font-weight: 800; }
-.summary-image img { width: 100%; height: 100%; object-fit: cover; }
+.summary-items { display:grid; gap:14px; min-width:0; overflow-wrap:anywhere }
 .summary-product div:last-child { display: grid; gap: 2px; font-size: 13px; }
 .summary-product strong { line-height: 1.35; }
 .summary-product span { color: var(--text-secondary); }
@@ -436,7 +467,11 @@ async function confirmOrder() {
   .checkout-content { grid-template-columns:minmax(0,1fr); gap:22px; padding:14px 14px 28px }
   .checkout-card,.checkout-success,.checkout-summary,.payment-select,.field-grid label { grid-template-columns:minmax(0,1fr); min-width:0 }
   .checkout-card { padding:16px; gap:16px; margin-top:10px }
-  .checkout-summary { padding:0 4px }
+  .checkout-summary { display:contents }
+  .checkout-summary h2 { order:-2; font-size:14px }
+  .summary-items { order:-1; display:flex; overflow-x:auto; scroll-snap-type:x proximity; margin-block:-10px; padding-bottom:6px; gap:12px }
+  .summary-product { flex:0 0 min(86%,300px); scroll-snap-align:start; border:1px solid var(--line); border-radius:12px; padding:8px }
+  .summary-product:only-child { flex-basis:100% }
   .checkout-actions { flex-wrap:wrap; gap:8px }
   .checkout-actions button { padding:10px 12px; font-size:13px }
   .checkout-actions .primary-button { flex:1 }

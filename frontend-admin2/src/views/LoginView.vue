@@ -13,6 +13,7 @@ const form = reactive({
   password: '',
 })
 
+const reveal = ref(false)
 const submitting = ref(false)
 const errorMessage = ref('')
 
@@ -47,10 +48,10 @@ const submit = async () => {
   <section class="login-view">
     <article class="panel login-card fade-in">
       <div class="brand">
-        <div class="brand-mark">EA</div>
+        <img src="/cantina.svg" width="52" alt="">
         <div>
-          <h1 class="title">Acceso admin</h1>
-          <p class="muted">Panel Vue para catalogo, pedidos, pagos y clientes.</p>
+          <h1 class="title">Iniciar sesión</h1>
+          <p class="muted">Administración de la tienda</p>
         </div>
       </div>
 
@@ -58,20 +59,21 @@ const submit = async () => {
 
       <form class="login-form" @submit.prevent="submit">
         <label class="field">
-          <span>Email</span>
+          <span>Correo electrónico</span>
           <input v-model.trim="form.email" type="email" autocomplete="username" required />
         </label>
 
         <label class="field">
-          <span>Password</span>
+          <span>Contraseña</span>
           <input
             v-model="form.password"
-            type="password"
+            :type="reveal ? 'text' : 'password'"
             autocomplete="current-password"
             required
           />
         </label>
 
+        <label class="checkbox-row"><input type="checkbox" v-model="reveal"> Mostrar contraseña</label>
         <button class="btn btn-primary" type="submit" :disabled="submitting">
           {{ submitting ? 'Entrando...' : 'Entrar' }}
         </button>
@@ -79,10 +81,6 @@ const submit = async () => {
 
       <div v-if="errorMessage" class="status-message status-message--error">{{ errorMessage }}</div>
 
-      <div class="login-hints">
-        <span class="pill">admin@cafedeorigen.com / admin123</span>
-        <span class="pill">staff@cafedeorigen.com / admin123</span>
-      </div>
     </article>
   </section>
 </template>
@@ -96,6 +94,7 @@ const submit = async () => {
 }
 
 .login-card {
+  padding:clamp(20px,4vw,38px);
   width: min(460px, 100%);
   display: grid;
   gap: 18px;
@@ -106,8 +105,4 @@ const submit = async () => {
   gap: 12px;
 }
 
-.login-hints {
-  display: grid;
-  gap: 8px;
-}
 </style>

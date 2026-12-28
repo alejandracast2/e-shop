@@ -1,5 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
+import StatusPill from '@/components/StatusPill.vue'
+import { normalize, statusLabel } from '@/utils/status'
 import PageHeader from '@/components/PageHeader.vue'
 import { useAdminStore } from '@/stores/admin'
 import { useAuthStore } from '@/stores/auth'
@@ -66,8 +68,12 @@ watch(
 )
 
 const canReview = computed(() => auth.canModeratePayments)
+const search = ref('')
+const state = ref('')
+const states = computed(() => [...new Set(intents.value.map(i => i.status))])
 const sortedIntents = computed(() =>
-  [...intents.value].sort((left, right) => new Date(right.createdAt) - new Date(left.createdAt)),
+  intents.value.filter(i => (!state.value || i.status === state.value) &&
+    normalize([i.referenceCode,i.id,i.orderId,'#'+i.order?.orderNumber,i.method?.type].join(' ')).includes(normalize(search.value))).sort((left, right) => new Date(right.createdAt) - new Date(left.createdAt)),
 )
 
 const reviewableStatuses = new Set(['pending', 'submitted'])
@@ -139,15 +145,22 @@ const rejectPayment = async (intentId) => {
   </section>
 
   <section v-else class="panel fade-in">
+    <div class="field-grid">
+      <label class="field">Buscar pago<input type="search" v-model="search" placeholder="Referencia o número de pedido"></label>
+      <label class="field">Estado<select v-model="state"><option value="">Todos</option>
+        <option v-for="item in states" :key="item" :value="item">{{ statusLabel(item) }}</option>
+      </select></label>
+    </div>
+    <p role="status" class="muted">{{ sortedIntents.length }} de {{ intents.length }} pagos</p>
     <div v-if="sortedIntents.length" class="table-wrap">
-      <table class="table">
+      <table class="table responsive">
         <thead>
           <tr>
             <th>Referencia</th>
             <th>Pedido</th>
             <th>Método</th>
             <th>Monto</th>
-            <th>Status</th>
+            <th>Estado</th>
             <th>Fecha</th>
             <th></th>
           </tr>
@@ -155,11 +168,11 @@ const rejectPayment = async (intentId) => {
         <tbody>
           <tr v-for="intent in sortedIntents" :key="intent.id">
             <td>{{ intent.referenceCode || shortId(intent.id) }}</td>
-            <td>{{ intent.order?.orderNumber ? '#' + intent.order.orderNumber : shortId(intent.orderId) }}</td>
-            <td>{{ ({ nequi: 'Nequi', bank_transfer: 'Transferencia', cash: 'Efectivo' })[intent.method?.type] || intent.method?.type || '—' }}</td>
-            <td>{{ formatAmountWithCurrency(intent.amount, intent.currency) }}</td>
-            <td><span class="pill">{{ intent.status }}</span></td>
-            <td>{{ formatDateTime(intent.createdAt) }}</td>
+            <td data-label="Pedido">{{ intent.order?.orderNumber ? '#' + intent.order.orderNumber : shortId(intent.orderId) }}</td>
+            <td data-label="Método">{{ ({ nequi: 'Nequi', bank_transfer: 'Transferencia', cash: 'Efectivo' })[intent.method?.type] || intent.method?.type || '—' }}</td>
+            <td data-label="Monto">{{ formatAmountWithCurrency(intent.amount, intent.currency) }}</td>
+            <td data-label="Estado"><StatusPill :value="intent.status"/></td>
+            <td data-label="Fecha">{{ formatDateTime(intent.createdAt) }}</td>
             <td>
               <div class="actions-row" v-if="canReview && reviewableStatuses.has(intent.status)">
                 <button
@@ -185,7 +198,7 @@ const rejectPayment = async (intentId) => {
       </table>
     </div>
 
-    <div v-else class="empty-state">No hay pagos cargados en este contexto.</div>
+    <div v-else class="empty-state">No hay pagos que coincidan con estos filtros.</div>
   </section>
 </template>
 

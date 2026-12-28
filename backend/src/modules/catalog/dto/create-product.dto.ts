@@ -1,3 +1,4 @@
+import { PresentationDto } from './presentation.dto';
 import { Type } from 'class-transformer';
 import {
   Allow,
@@ -203,6 +204,12 @@ export class CreateProductDto {
   @ValidateNested({ each: true })
   @Type(() => CreateVariantDto)
   variants?: CreateVariantDto[];
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => PresentationDto)
+  presentations?: PresentationDto[];
 
   @IsOptional()
   @IsArray()

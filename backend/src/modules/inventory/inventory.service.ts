@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { Warehouse } from './entities/warehouse.entity';
 import { InventoryLevel } from './entities/inventory-level.entity';
 import { InventoryMovement, InventoryMovementType } from './entities/inventory-movement.entity';
@@ -55,44 +55,56 @@ export class InventoryService {
   }
 
   async setStock(params: StockContext & { variantId: string; onHand: number; reason?: string }) {
-    return this.dataSource.transaction(async (manager) => {
-      const warehouse = await this.ensureDefaultWarehouse(params);
-      const levelRepo = manager.getRepository(InventoryLevel);
-      const movementRepo = manager.getRepository(InventoryMovement);
+    return this.dataSource.transaction(manager => this.setStockInTransaction(manager, params));
+  }
 
-      let level = await levelRepo.findOne({
-        where: { warehouseId: warehouse.id, variantId: params.variantId },
-      });
+  async setStockInTransaction(
+    manager: EntityManager,
+    params: StockContext & { variantId: string; onHand: number; reason?: string },
+  ) {
+    const warehouses = manager.getRepository(Warehouse);
+    const scope = { tenantId: params.tenantId, storeId: params.storeId };
+    const warehouse = await warehouses.findOneBy(scope)
+      ?? await warehouses.save(warehouses.create({ ...scope, name: 'Main Warehouse' }));
+    const levelRepo = manager.getRepository(InventoryLevel);
+    const movementRepo = manager.getRepository(InventoryMovement);
 
-      if (!level) {
-        level = levelRepo.create({
-          tenantId: params.tenantId,
-          storeId: params.storeId,
-          warehouseId: warehouse.id,
-          variantId: params.variantId,
-          onHand: 0,
-          reserved: 0,
-        });
-      }
-
-      const diff = params.onHand - level.onHand;
-      level.onHand = params.onHand;
-      await levelRepo.save(level);
-
-      await movementRepo.save(
-        movementRepo.create({
-          tenantId: params.tenantId,
-          storeId: params.storeId,
-          warehouseId: warehouse.id,
-          variantId: params.variantId,
-          type: 'adjust',
-          quantity: diff,
-          reason: params.reason ?? 'Manual adjustment',
-        }),
-      );
-
-      return level;
+    let level = await levelRepo.findOne({
+      where: { warehouseId: warehouse.id, variantId: params.variantId },
+      lock: { mode: 'pessimistic_write' },
     });
+
+    if (!level) {
+      level = levelRepo.create({
+        tenantId: params.tenantId,
+        storeId: params.storeId,
+        warehouseId: warehouse.id,
+        variantId: params.variantId,
+        onHand: 0,
+        reserved: 0,
+      });
+    }
+
+    const diff = params.onHand - level.onHand;
+    if (params.onHand < level.reserved) {
+      throw new BadRequestException('La cantidad física no puede ser menor que las unidades reservadas.');
+    }
+    level.onHand = params.onHand;
+    await levelRepo.save(level);
+
+    await movementRepo.save(
+      movementRepo.create({
+        tenantId: params.tenantId,
+        storeId: params.storeId,
+        warehouseId: warehouse.id,
+        variantId: params.variantId,
+        type: 'adjust',
+        quantity: diff,
+        reason: params.reason ?? 'Manual adjustment',
+      }),
+    );
+
+    return level;
   }
 
   async reserveStock(params: StockContext & { orderId?: string; cartId?: string; items: Array<{ variantId: string; quantity: number }> }) {

@@ -1,4 +1,5 @@
 <script setup>
+import { matchOptions } from '../lib/presentations'
 import { rememberProduct } from '../lib/recentProducts'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -17,7 +18,7 @@ const categoriesStore = useStorefrontCategoriesStore()
 const productsStore = useStorefrontProductsStore()
 const uiStore = useStorefrontUiStore()
 
-const { loading: cartLoading, cartItems } = storeToRefs(cartStore)
+const { loading: cartLoading } = storeToRefs(cartStore)
 const { activeCategoryId, debouncedSearch, sortKey } = storeToRefs(catalogStore)
 const { catalogProducts, loadingProducts, productsError } = storeToRefs(productsStore)
 
@@ -29,7 +30,18 @@ const pendingSort = ref('')
 const onlyDiscounts = ref(false)
 const pendingDiscounts = ref(false)
 
+const draft = ref({})
+const brands = computed(() => [...new Set(catalogProducts.value.map(p => p.brand).filter(Boolean))].sort())
+const sizes = computed(() => [...new Set(catalogProducts.value.flatMap(p => p.options.map(v => v.presentation)))]
+  .sort((a,b) => a.localeCompare(b, 'es', { numeric:true })))
+const applied = computed(() => {
+  const {size, min, max} = route.query
+  return { size, min, max }
+})
+const hasFilters = computed(() => brand.value || Object.values(applied.value).some(Boolean) || onlyDiscounts.value)
+
 function openFilters() {
+  draft.value = {brand:brand.value, size:'', ...Object.fromEntries(Object.entries(applied.value).filter(([,v]) => v))}
   pendingCategory.value = activeCategoryId.value
   pendingSort.value = sortKey.value
   pendingDiscounts.value = onlyDiscounts.value
@@ -40,6 +52,9 @@ function applyFilters() {
   catalogStore.setSortKey(pendingSort.value)
   onlyDiscounts.value = pendingDiscounts.value
   const query = {}
+  for (const [key,value] of Object.entries(draft.value)) {
+    if (value !== '' && value != null) query[key] = String(value)
+  }
   if (pendingCategory.value) query.category = pendingCategory.value
   if (catalogStore.searchQuery.trim()) query.q = catalogStore.searchQuery.trim()
   router.replace({ name: 'products', query })
@@ -74,7 +89,7 @@ watch([selectedProductId, catalogProducts], ([id, items]) => {
 
 const sortedProducts = computed(() => {
   if (selectedProductId.value) return catalogProducts.value.filter(item => item.id === selectedProductId.value)
-  const list = catalogProducts.value.filter(item => (!brand.value || item.brand === brand.value) && (!onlyDiscounts.value || item.discountPercent > 0))
+  const list = catalogProducts.value.map(item => matchOptions(item, applied.value)).filter(Boolean).filter(item => (!brand.value || item.brand === brand.value) && (!onlyDiscounts.value || item.discountPercent > 0))
 
   if (sortKey.value === 'price-asc') {
     list.sort((left, right) => left.price - right.price)
@@ -87,9 +102,7 @@ const sortedProducts = computed(() => {
   return list
 })
 
-const addedVariantIds = computed(() =>
-  cartItems.value.map((item) => item.variantId).filter(Boolean),
-)
+
 
 watch([activeCategoryId, debouncedSearch], ([categoryId, search]) => {
   void productsStore.loadProducts({
@@ -109,9 +122,10 @@ function handleSortChange(event) {
 async function handleAddToCart({ product, quantity }) {
   const nextCart = await cartStore.addProductToCart(product, quantity)
 
-  if (nextCart?.id) {
+  if (nextCart?.id && !cartStore.error) {
     uiStore.showToast(`${quantity} x ${product.title} fue agregado a la canasta`)
-    uiStore.openCart()
+  } else {
+    uiStore.showToast(cartStore.error || 'No pudimos agregar el producto')
   }
 }
 </script>
@@ -120,11 +134,11 @@ async function handleAddToCart({ product, quantity }) {
   <section class="catalog" id="catalogo">
     <div class="catalog-header">
       <div>
-        <p class="eyebrow">La bodega</p>
+        <p class="eyebrow">La tienda</p>
         <h2>{{ selectedProductId ? 'Producto destacado' : brand || activeCategoryName }}</h2>
       </div>
 
-      <RouterLink v-if="selectedProductId || brand" to="/products">Ver todo el catálogo</RouterLink>
+      <RouterLink v-if="selectedProductId" to="/products">Ver todo el catálogo</RouterLink>
       <button v-else class="filters" @click="openFilters">
         <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><path d="M2 7h5m4 0h11M2 17h11m4 0h5"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>
         Filtrar y ordenar
@@ -142,20 +156,38 @@ async function handleAddToCart({ product, quantity }) {
       </label>
     </div>
 
-    <button v-if="onlyDiscounts" class="discount-chip" @click="onlyDiscounts = false">Solo ofertas ×</button>
+    <button v-if="hasFilters && !selectedProductId" class="discount-chip" @click="onlyDiscounts = false; router.replace({name:'products'})">
+      {{ sortedProducts.length }} resultados · Quitar filtros ×
+    </button>
     <dialog ref="filters" class="mobile-sheet" aria-label="Filtrar y ordenar" @click.self="filters.close()">
       <div>
         <header><h2>Filtrar y ordenar</h2><button aria-label="Cerrar filtros" @click="filters.close()">×</button></header>
         <form @submit.prevent="applyFilters">
           <label>Categoría
             <select v-model="pendingCategory">
-              <option value="">Toda la bodega</option>
+              <option value="">Todo el catálogo</option>
               <optgroup v-for="root in categoriesStore.rootCategories" :key="root.id" :label="root.name">
                 <option :value="root.id">Todo en {{ root.name }}</option>
                 <option v-for="child in root.children" :key="child.id" :value="child.id">{{ child.name }}</option>
               </optgroup>
             </select>
           </label>
+          <label>Marca
+            <select v-model="draft.brand">
+              <option value="">Todas las marcas</option>
+              <option v-for="name in brands" :key="name">{{ name }}</option>
+            </select>
+          </label>
+          <label>Presentación
+            <select v-model="draft.size">
+              <option value="">Todas las presentaciones</option>
+              <option v-for="size in sizes" :key="size">{{ size }}</option>
+            </select>
+          </label>
+          <div class="prices">
+            <label>Desde ($)<input type="number" inputmode="numeric" min="0" v-model="draft.min" placeholder="0"></label>
+            <label>Hasta ($)<input type="number" inputmode="numeric" :min="draft.min || 0" v-model="draft.max" placeholder="Sin límite"></label>
+          </div>
           <label>Ordenar por
             <select v-model="pendingSort">
               <option v-for="option in sortOptions" :key="option.id" :value="option.id">{{ option.label }}</option>
@@ -163,7 +195,7 @@ async function handleAddToCart({ product, quantity }) {
           </label>
           <label><input type="checkbox" v-model="pendingDiscounts" /> Solo productos con descuento</label>
           <button type="submit">Aplicar filtros</button>
-          <button type="button" @click="pendingCategory = ''; pendingSort = 'featured'; pendingDiscounts = false; applyFilters()">Limpiar filtros</button>
+          <button type="button" @click="draft = {}; pendingCategory = ''; pendingSort = 'featured'; pendingDiscounts = false; applyFilters()">Limpiar filtros</button>
         </form>
       </div>
     </dialog>
@@ -172,7 +204,6 @@ async function handleAddToCart({ product, quantity }) {
       :loading="loadingProducts"
       :error="productsError"
       :cart-loading="cartLoading"
-      :added-variant-ids="addedVariantIds"
       @add-to-cart="handleAddToCart"
     />
   </section>
@@ -182,7 +213,7 @@ async function handleAddToCart({ product, quantity }) {
 .catalog {
   display: grid;
   gap: 28px;
-  margin : 10px 20px 0;
+  margin:24px auto; max-width:1320px; padding-inline:20px; grid-template-columns:minmax(0,1fr);
 }
 
 .catalog-header {
@@ -243,7 +274,11 @@ async function handleAddToCart({ product, quantity }) {
 }
 
 .discount-chip { justify-self:start; border-radius:20px; padding:10px 16px; background:var(--wine-wash); color:var(--wine-2) }
-.filters { display:none }
+.filters { display:flex; align-items:center; gap:8px; border:1px solid var(--line); color:var(--wine); border-radius:8px; font-weight:700; padding:12px 16px }
+.prices { display:grid; grid-template-columns:1fr 1fr; gap:12px }
+.prices label { min-width:0 }
+.prices input { display:block; width:100%; margin-top:6px; border:1px solid var(--line); border-radius:8px; padding:12px }
+@media(min-width:901px) { .mobile-sheet { margin:auto; inset:0; border-radius:16px } }
 .mobile-sheet form { display:grid; gap:15px }
 .mobile-sheet label { font-size:14px; font-weight:700 }
 .mobile-sheet input { accent-color:var(--wine) }
@@ -251,7 +286,7 @@ async function handleAddToCart({ product, quantity }) {
 .mobile-sheet form button { min-height:46px; font-weight:800; color:var(--wine-2); border-radius:30px }
 .mobile-sheet form button[type=submit] { background:var(--wine); color:white }
 @media (max-width:900px){
-  .catalog { margin:20px 12px; gap:16px; grid-template-columns:minmax(0,1fr) }
+  .catalog { margin:20px 12px;padding:0; gap:16px; grid-template-columns:minmax(0,1fr) }
   .catalog-header { gap:14px }
   .catalog-header h2 { font-size:30px; overflow-wrap:anywhere }
   .sort-control { display:none }

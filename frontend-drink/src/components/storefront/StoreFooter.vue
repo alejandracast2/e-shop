@@ -3,15 +3,15 @@
     <div class="footer-grid">
       <section class="footer-brand">
         <p class="eyebrow">La Cantina</p>
-        <h2>La selección de la casa</h2>
-        <p>Explora nuestras bebidas y encuentra tu próxima botella.</p>
+        <h2>Cerveza y aguardiente</h2>
+        <p>Pide a domicilio en Bucaramanga y Floridablanca.</p>
       </section>
       <section>
         <h3>Tienda</h3>
         <ul>
           <li><RouterLink to="/">Inicio</RouterLink></li>
           <li><RouterLink to="/products">Catálogo</RouterLink></li>
-          <li><RouterLink to="/favorites">Favoritos</RouterLink></li>
+          <li><RouterLink to="/ayuda">Preguntas frecuentes</RouterLink></li>
         </ul>
       </section>
       <section>
@@ -33,8 +33,12 @@
 .site-footer {
   display: grid;
   gap: 18px;
-  padding: 36px 0 10px;
-  margin: 10px 20px 0;
+  padding: 20px max(20px, (100% - 1280px) / 2) 14px;
+  background: var(--ink);
+  --text-primary: white;
+  --text-secondary: #dae7ff;
+  --text-brand: var(--text-accent);
+  margin-top: 32px;
 }
 
 .footer-grid {
@@ -42,7 +46,7 @@
   grid-template-columns: minmax(0, 1.25fr) repeat(2, minmax(180px, 0.75fr));
   gap: 24px;
   padding-top: 24px;
-  border-top: 1px solid rgba(18, 16, 15, 0.08);
+
 }
 
 .eyebrow {
@@ -58,7 +62,7 @@
   margin: 0;
   color: var(--text-primary);
   font-family: var(--font-display);
-  font-size: 38px;
+  font-size: 30px;
   letter-spacing: -0.05em;
 }
 
@@ -98,12 +102,13 @@ a {
   padding: 16px 0 10px;
   color: var(--text-secondary);
   font-size: 12px;
-  letter-spacing: 0.12em;
+  border-top:1px solid #ffffff38;
+  letter-spacing:.03em;
   text-transform: uppercase;
 }
 
 @media (max-width: 900px) {
-  .site-footer { margin-inline:16px; padding-top:18px }
+  .site-footer { padding-top:18px }
   .footer-brand h2 { font-size:29px }
   .site-footer a { display:inline-flex; align-items:center; min-height:42px }
   .site-footer ul { gap:0 }
@@ -116,4 +121,5 @@ a {
     flex-direction: column;
   }
 }
+a:hover { color:var(--text-accent) }
 </style>

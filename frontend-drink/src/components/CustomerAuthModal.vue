@@ -573,7 +573,7 @@ async function renderGoogleButton() {
 
 .auth-heading h2 em {
   color: var(--text-brand);
-  font-style: italic;
+  font-style: normal;
   font-weight: 500;
 }
 
@@ -709,7 +709,7 @@ async function renderGoogleButton() {
 
 .auth-form input:focus {
   border-color: var(--wine);
-  box-shadow: 0 0 0 3px rgba(179, 38, 30, .1);
+  box-shadow: 0 0 0 3px rgba(0, 61, 165, .1);
 }
 
 .auth-input {
@@ -725,7 +725,7 @@ async function renderGoogleButton() {
 
 .auth-input:focus-within {
   border-color: var(--wine);
-  box-shadow: 0 0 0 3px rgba(179, 38, 30, .1);
+  box-shadow: 0 0 0 3px rgba(0, 61, 165, .1);
 }
 
 .auth-input > svg {

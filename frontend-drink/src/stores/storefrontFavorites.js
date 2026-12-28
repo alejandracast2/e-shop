@@ -7,7 +7,7 @@ function normalizeFavoriteId(productOrId) {
   if (productOrId == null) return ''
 
   if (typeof productOrId === 'object') {
-    return String(productOrId.variantId || productOrId.id || '')
+    return String(productOrId.favoriteId || productOrId.variantId || productOrId.id || '')
   }
 
   return String(productOrId)
@@ -21,7 +21,7 @@ function getFavoriteCandidateIds(productOrId) {
     return id ? [id] : []
   }
 
-  return [productOrId.variantId, productOrId.id]
+  return [productOrId.favoriteId || productOrId.variantId, productOrId.id]
     .map((id) => String(id || ''))
     .filter(Boolean)
     .filter((id, index, ids) => ids.indexOf(id) === index)

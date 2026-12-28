@@ -1,4 +1,6 @@
 <script setup>
+import CatalogImages from '@/components/CatalogImages.vue'
+import { catalogImageUrl } from '@/utils/productImages'
 import { computed, reactive, ref, watch } from 'vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { useAdminStore } from '@/stores/admin'
@@ -10,6 +12,8 @@ const auth = useAuthStore()
 const admin = useAdminStore()
 
 const loading = ref(false)
+const uploading = ref(false)
+const editingImage = ref(false)
 const saving = ref(false)
 const savingEdit = ref(false)
 const togglingId = ref('')
@@ -65,7 +69,7 @@ const loadCategories = async () => {
     categoriesRaw.value = Array.isArray(payload) ? payload : []
     expandedIds.value = new Set(categoriesRaw.value.map((category) => category.id))
   } catch (error) {
-    feedback.value = toErrorMessage(error, 'No se pudieron cargar las categorias.')
+    feedback.value = toErrorMessage(error, 'No se pudieron cargar las categorías.')
     feedbackType.value = 'error'
   } finally {
     loading.value = false
@@ -140,6 +144,7 @@ const resetForm = () => {
 }
 
 const createCategory = async () => {
+  if (uploading.value) return
   saving.value = true
   setFeedback('')
 
@@ -158,10 +163,10 @@ const createCategory = async () => {
     })
 
     resetForm()
-    setFeedback('Categoria creada.')
+    setFeedback('Categoría creada.')
     await loadCategories()
   } catch (error) {
-    setFeedback(toErrorMessage(error, 'No se pudo crear la categoria.'), 'error')
+    setFeedback(toErrorMessage(error, 'No se pudo crear la categoría.'), 'error')
   } finally {
     saving.value = false
   }
@@ -196,7 +201,7 @@ const toggleCategory = async (category) => {
 
     await loadCategories()
   } catch (error) {
-    setFeedback(toErrorMessage(error, 'No se pudo actualizar la categoria.'), 'error')
+    setFeedback(toErrorMessage(error, 'No se pudo actualizar la categoría.'), 'error')
   } finally {
     togglingId.value = ''
   }
@@ -235,10 +240,10 @@ const saveEdit = async (category) => {
     })
 
     editingId.value = ''
-    setFeedback('Categoria actualizada.')
+    setFeedback('Categoría actualizada.')
     await loadCategories()
   } catch (error) {
-    setFeedback(toErrorMessage(error, 'No se pudo actualizar la categoria.'), 'error')
+    setFeedback(toErrorMessage(error, 'No se pudo actualizar la categoría.'), 'error')
   } finally {
     savingEdit.value = false
   }
@@ -260,8 +265,8 @@ const parentName = (parentId) => {
 
 <template>
   <PageHeader
-    title="Categorias"
-    description="Organiza el catalogo con relaciones jerarquicas y evita padres invalidos."
+    title="Categorías"
+    description="Organiza los productos en categorías y subcategorías."
   />
 
   <div
@@ -273,12 +278,12 @@ const parentName = (parentId) => {
   </div>
 
   <section v-if="loading" class="panel fade-in">
-    <p class="muted">Cargando categorias...</p>
+    <p class="muted">Cargando categorías...</p>
   </section>
 
   <section v-else class="grid-2 fade-in">
     <form class="panel" @submit.prevent="createCategory">
-      <h2>Nueva categoria</h2>
+      <h2>Nueva categoría</h2>
 
       <div class="field-grid">
         <label class="field">
@@ -287,7 +292,7 @@ const parentName = (parentId) => {
         </label>
 
         <label class="field">
-          <span>Slug</span>
+          <span>Identificador en la URL</span>
           <input
             :value="form.slug"
             type="text"
@@ -298,7 +303,7 @@ const parentName = (parentId) => {
         </label>
 
         <label class="field">
-          <span>Categoria padre</span>
+          <span>Categoría padre</span>
           <select v-model="form.parentId">
             <option value="">Sin padre</option>
             <option v-for="category in categories" :key="category.id" :value="category.id">
@@ -307,20 +312,20 @@ const parentName = (parentId) => {
           </select>
         </label>
 
-        <label class="field">
-          <span>URL de imagen</span>
-          <input v-model.trim="form.imageUrl" type="url" placeholder="https://..." />
-        </label>
+        <div class="field field--full">
+          <span>Imagen de la categoría</span>
+          <CatalogImages v-model="form.imageUrl" :disabled="saving || uploading" @uploading="uploading = $event" />
+        </div>
 
         <label class="field">
-          <span>Posicion</span>
+          <span>Posición</span>
           <input v-model.number="form.position" type="number" min="0" />
         </label>
       </div>
 
       <div class="actions-row">
-        <button class="btn btn-primary" type="submit" :disabled="saving">
-          {{ saving ? 'Guardando...' : 'Crear categoria' }}
+        <button class="btn btn-primary" type="submit" :disabled="saving || uploading">
+          {{ saving ? 'Guardando...' : 'Crear categoría' }}
         </button>
       </div>
     </form>
@@ -333,10 +338,10 @@ const parentName = (parentId) => {
           <thead>
             <tr>
               <th>Nombre</th>
-              <th>Slug</th>
+              <th>Identificador en la URL</th>
               <th>Padre</th>
               <th>Imagen</th>
-              <th>Posicion</th>
+              <th>Posición</th>
               <th>Estado</th>
               <th></th>
             </tr>
@@ -379,17 +384,17 @@ const parentName = (parentId) => {
               </td>
               <td class="image-cell">
                 <template v-if="editingId === row.id">
-                  <input v-model.trim="editForm.imageUrl" type="url" placeholder="https://..." />
+                  <CatalogImages v-model="editForm.imageUrl" :disabled="savingEdit || editingImage" @uploading="editingImage = $event" />
                 </template>
                 <template v-else>
                   <a
                     v-if="row.imageUrl"
-                    :href="row.imageUrl"
+                    :href="catalogImageUrl(row.imageUrl)"
                     target="_blank"
                     rel="noopener noreferrer"
                     class="image-link"
                   >
-                    Ver imagen
+                    <img :src="catalogImageUrl(row.imageUrl)" :alt="row.name" loading="lazy" width="60" height="60" style="object-fit:contain">
                   </a>
                   <span v-else>-</span>
                 </template>
@@ -408,15 +413,15 @@ const parentName = (parentId) => {
               <td>
                 <div class="actions-row">
                   <template v-if="editingId === row.id">
-                    <button class="btn btn-ghost" type="button" :disabled="savingEdit" @click="saveEdit(row)">
+                    <button class="btn btn-ghost" type="button" :disabled="savingEdit || editingImage" @click="saveEdit(row)">
                       Guardar
                     </button>
-                    <button class="btn btn-ghost" type="button" :disabled="savingEdit" @click="cancelEdit">
+                    <button class="btn btn-ghost" type="button" :disabled="savingEdit || editingImage" @click="cancelEdit">
                       Cancelar
                     </button>
                   </template>
                   <template v-else>
-                    <button class="btn btn-ghost" type="button" @click="startEdit(row)">Editar</button>
+                    <button class="btn btn-ghost" type="button" :disabled="editingImage || savingEdit" @click="startEdit(row)">Editar</button>
                     <button
                       class="btn btn-ghost"
                       type="button"
@@ -433,7 +438,7 @@ const parentName = (parentId) => {
         </table>
       </div>
 
-      <div v-else class="empty-state">Todavia no hay categorias cargadas.</div>
+      <div v-else class="empty-state">Todavia no hay categorías cargadas.</div>
     </article>
   </section>
 </template>
@@ -461,9 +466,10 @@ h2 {
 }
 
 .image-cell {
-  min-width: 120px;
+  min-width: 84px;
 }
 
+.image-cell:has(.gallery) { min-width: 245px; }
 .image-link {
   color: var(--color-accent);
   text-decoration: none;

@@ -36,7 +36,7 @@ export const useAdminStore = defineStore('admin-context', {
       ].join(':')
     },
     activeStoreLabel() {
-      return this.selectedStore?.name || this.selectedStore?.slug || 'Store activa'
+      return this.selectedStore?.name || this.selectedStore?.slug || 'Tienda activa'
     },
   },
   actions: {
@@ -194,7 +194,7 @@ export const useAdminStore = defineStore('admin-context', {
           this.setSelectedStore({
             ...(matchingStore ?? {}),
             id: this.assignedStoreId,
-            name: matchingStore?.name || this.selectedStore?.name || 'Store actual',
+            name: matchingStore?.name || this.selectedStore?.name || 'Tienda actual',
             slug: matchingStore?.slug || this.selectedStore?.slug || '',
             tenantId: matchingStore?.tenantId || this.tenantId || '',
           })

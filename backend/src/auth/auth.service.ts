@@ -232,6 +232,10 @@ export class AuthService {
       tenantId: context.tenantId,
       storeId: context.storeId,
     });
+    // Keep the store-specific contact details saved during checkout.
+    const existing = await this.customersService.getCustomerForUser(user.id, context);
+    if (existing) return this.createSession(user, existing);
+
     const customer = await this.customersService.findOrCreateCustomerAccount(
       {
         userId: user.id,

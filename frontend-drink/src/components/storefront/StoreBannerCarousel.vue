@@ -110,7 +110,7 @@ function endSwipe(event) {
     @focusin="pauseAutoplay"
     @focusout="resumeAutoplay"
   >
-    <div class="banner-shell" :class="{ artwork: activeBanner.imageOnly }">
+    <div class="banner-shell">
       <Transition name="banner-fade" mode="out-in">
         <BannerCard :key="activeBanner.id" :banner="activeBanner" />
       </Transition>
@@ -144,7 +144,7 @@ function endSwipe(event) {
 
 <style scoped>
 .store-banner-carousel {
-  padding: 30px 8px 0;
+  padding: 20px 0 0;
 }
 
 .banner-shell {
@@ -238,11 +238,11 @@ function endSwipe(event) {
     transition: none;
   }
 }
-.artwork .banner-controls { position: static; margin-top: 8px; }
-.artwork .banner-arrow { background: var(--wine); }
-.artwork .banner-arrow:hover, .artwork .banner-arrow:focus-visible { color: white; }
-.artwork .banner-dot { background: #cbb8b8; }
-.artwork .banner-dot--active { background: var(--wine); }
+.banner-controls { position: static; margin-top: 8px; }
+.banner-arrow { background: var(--wine); }
+.banner-arrow:hover, .banner-arrow:focus-visible { color: white; }
+.banner-dot { background: var(--bone-3); }
+.banner-dot--active { background: var(--wine); }
 @media(max-width:720px){
   .store-banner-carousel { padding:12px 4px 0; touch-action:pan-y pinch-zoom }
   .banner-shell { overflow:hidden; border-radius:16px }

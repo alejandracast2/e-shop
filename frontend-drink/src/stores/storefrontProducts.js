@@ -1,9 +1,9 @@
+import { productOptions } from '../lib/presentations'
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 
 import { storefrontRequest } from '../lib/storefrontApi'
 import {
-  calculateDiscountedPrice,
   getDiscountTag,
   hasStatusTag,
   normalizeTags,
@@ -20,23 +20,12 @@ function buildInitials(value) {
     .toUpperCase()
 }
 
-function getPrimaryVariant(product) {
-  if (!Array.isArray(product?.variants) || !product.variants.length) {
-    return null
-  }
-
-  return product.variants.find((variant) => variant.isActive !== false) || product.variants[0]
-}
-
 function normalizeProduct(product) {
-  const primaryVariant = getPrimaryVariant(product)
-  const imageUrl = product.images?.[0]?.file?.url || product.category?.imageUrl || ''
-  const basePrice = Number(primaryVariant?.price || 0)
+  const imageUrl = product.images?.[0]?.file?.url || ''
   const tags = normalizeTags(product.tags)
   const discountPercent = resolveDiscountPercent(tags)
-  const price = calculateDiscountedPrice(basePrice, tags)
-  const stock = Number(primaryVariant?.availableStock || 0)
-
+  const options = productOptions(product, tags)
+  const primary = options.find(v => v.available) || options[0]
   return {
     id: product.id,
     slug: product.slug,
@@ -46,21 +35,17 @@ function normalizeProduct(product) {
       || '',
     categoryId: product.categoryId || product.category?.id || '',
     brand: product.brand || '',
-    available: Boolean(primaryVariant?.isActive && stock > 0),
+    available: false,
     categoryName: product.category?.name || 'Catalogo general',
     imageUrl,
-    price,
-    basePrice,
+    options,
+    favoriteId: product.variants?.find(v => v.isActive !== false)?.id || product.id,
+    price: 0, basePrice: 0, stock: 0, stockLabel: 'Agotado', variantId: '',
+    ...primary,
     discountPercent,
     discountTag: getDiscountTag(tags),
     isNew: hasStatusTag(tags, 'nuevo'),
     tags,
-    stockLabel: primaryVariant
-      ? stock > 0
-        ? `${stock} disponibles`
-        : 'Stock por confirmar'
-      : '',
-    variantId: primaryVariant?.id || '',
     initials: buildInitials(product.title),
   }
 }

@@ -104,7 +104,7 @@ const attributeCount = computed(() => attributes.value.length)
 <template>
   <PageHeader
     title="Atributos"
-    description="Define metadatos reutilizables para filtros, variantes y validaciones."
+    description="Define características como el tamaño o el sabor para usarlas en varios productos."
   >
     <template #actions>
       <span class="pill">{{ attributeCount }} atributos</span>

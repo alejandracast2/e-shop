@@ -1,153 +1,131 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import PageHeader from '@/components/PageHeader.vue'
-import StatCard from '@/components/StatCard.vue'
+import StatusPill from '@/components/StatusPill.vue'
 import { useAdminStore } from '@/stores/admin'
-import { useAuthStore } from '@/stores/auth'
-import { formatCurrency, shortId } from '@/utils/formatters'
+import { formatCurrency, formatDateTime } from '@/utils/formatters'
+import { lowStock } from '@/utils/status'
 import { toErrorMessage } from '@/lib/api'
 
-const auth = useAuthStore()
 const admin = useAdminStore()
-
-const loading = ref(false)
+const loading = ref(true)
 const errorMessage = ref('')
 const products = ref([])
 const orders = ref([])
 const customers = ref([])
-
-const minStock = (product) =>
-  Math.min(...((product.variants || []).map((variant) => variant.availableStock || 0).length
-    ? (product.variants || []).map((variant) => variant.availableStock || 0)
-    : [0]))
-
-const loadDashboard = async () => {
-  if (!auth.isAuthenticated) return
-
+async function load() {
   loading.value = true
   errorMessage.value = ''
-
   try {
-    const [productPayload, orderPayload, customerPayload] = await Promise.all([
-      admin.authorizedRequest('/admin/products'),
-      admin.authorizedRequest('/admin/orders'),
-      admin.authorizedRequest('/admin/customers'),
-    ])
-
-    products.value = Array.isArray(productPayload) ? productPayload : []
-    orders.value = Array.isArray(orderPayload) ? orderPayload : []
-    customers.value = Array.isArray(customerPayload) ? customerPayload : []
+    const [items, sales, people] = await Promise.all(['products','orders','customers'].map(key => admin.authorizedRequest('/admin/'+key)))
+    products.value = items
+    orders.value = [...sales].sort((a,b) => new Date(b.createdAt) - new Date(a.createdAt))
+    customers.value = people
   } catch (error) {
-    errorMessage.value = toErrorMessage(error, 'No se pudo cargar el dashboard.')
+    errorMessage.value = toErrorMessage(error, 'No se pudo cargar el resumen.')
   } finally {
     loading.value = false
   }
 }
-
-watch(
-  () => admin.requestScopeKey,
-  () => {
-    void loadDashboard()
-  },
-  { immediate: true },
-)
-
-const productCount = computed(() => products.value.length)
-const orderCount = computed(() => orders.value.length)
-const revenue = computed(() =>
-  orders.value.reduce((sum, order) => sum + Number(order.totalAmount || 0), 0),
-)
-const recentOrders = computed(() => orders.value.slice(0, 5))
-const lowStockProducts = computed(() => products.value.filter((product) => minStock(product) < 5).slice(0, 5))
-const recentCustomers = computed(() => customers.value.slice(0, 5))
+onMounted(load)
+const stock = computed(() => products.value.filter(lowStock))
+const pending = computed(() => orders.value.filter(o => o.status === 'pending_payment').length)
+const paid = computed(() => {
+  const totals = new Map()
+  for (const order of orders.value) {
+    if (order.paymentStatus !== 'paid' || ['cancelled','refunded'].includes(order.status)) continue
+    const currency = order.currency || 'COP'
+    totals.set(currency,(totals.get(currency) || 0) + Number(order.totalAmount))
+  }
+  return [...totals].map(([currency,total]) => formatCurrency(total,currency)).join(' · ') || formatCurrency(0)
+})
+const metrics = computed(() => [
+  ['Total cobrado', paid.value, 'Total acumulado', '/orders?payment=paid'],
+  ['Pendientes de pago',pending.value,'Revisar pedidos','/orders?status=pending_payment'],
+  ['Productos activos',products.value.filter(p => p.status==='active').length,'Ver productos','/products?status=active'],
+  ['Inventario bajo',stock.value.length,'Menos de 5 por variante','/products?stock=low'],
+])
 </script>
 
 <template>
-  <PageHeader
-    title="Dashboard"
-    description="Vista rapida de catalogo, pedidos, clientes y rendimiento general."
-  />
-
-  <div v-if="errorMessage" class="status-message status-message--error fade-in">{{ errorMessage }}</div>
-
-  <section v-if="loading" class="panel fade-in">
-    <p class="muted">Cargando metricas del panel...</p>
-  </section>
-
+  <PageHeader title="Resumen de la tienda">
+    <template #actions>
+      <RouterLink class="btn btn-ghost" to="/banners">Gestionar banners</RouterLink>
+      <RouterLink class="btn btn-primary" to="/products/new">+ Nuevo producto</RouterLink>
+    </template>
+  </PageHeader>
+  <div v-if="errorMessage" class="status-message status-message--error" role="alert">
+    {{ errorMessage }} <button class="btn btn-ghost" @click="load">Reintentar</button>
+  </div>
+  <p v-else-if="loading" role="status">Cargando resumen…</p>
   <template v-else>
-    <section class="grid-3 fade-in">
-      <StatCard
-        label="Productos activos"
-        :value="productCount"
-        trend="catalogo vivo"
-        footer="Total visible en la store actual"
-      />
-      <StatCard
-        label="Pedidos registrados"
-        :value="orderCount"
-        trend="flujo actual"
-        footer="Pedidos encontrados para el contexto activo"
-      />
-      <StatCard
-        label="Ingresos"
-        :value="formatCurrency(revenue)"
-        trend="total acumulado"
-        footer="Suma de order.totalAmount"
-      />
+    <section class="metrics" aria-label="Indicadores">
+      <RouterLink v-for="[label,value,hint,to] in metrics" :key="to" class="panel metric" :to="to">
+        <span>{{ label }}</span><strong>{{ value }}</strong>
+        <small>{{ hint }} <span aria-hidden="true">→</span></small>
+      </RouterLink>
     </section>
-
-    <section class="grid-3 fade-in">
-      <article class="panel">
-        <h2>Ultimos pedidos</h2>
-        <div v-if="recentOrders.length" class="list">
-          <div v-for="order in recentOrders" :key="order.id" class="list-row">
-            <div>
-              <strong>#{{ order.orderNumber }}</strong>
-              <div class="muted">
-                {{ order.customer?.fullName || 'Sin cliente' }} · {{ shortId(order.id) }}
-              </div>
-            </div>
-            <span class="pill">{{ order.status }}</span>
+    <div class="overview">
+      <section class="panel">
+        <header><h2>Últimos pedidos</h2><RouterLink to="/orders">Ver todos →</RouterLink></header>
+        <RouterLink v-for="order in orders.slice(0,6)" :key="order.id" class="entry" :to="'/orders/'+order.id">
+          <div><strong>#{{ order.orderNumber }}</strong> · {{ order.customer?.fullName || 'Sin cliente' }}
+            <small>{{ formatDateTime(order.createdAt) }}</small>
           </div>
-        </div>
-        <div v-else class="empty-state">Todavia no hay pedidos para mostrar.</div>
-      </article>
-
-      <article class="panel">
-        <h2>Productos con poco stock</h2>
-        <div v-if="lowStockProducts.length" class="list">
-          <div v-for="product in lowStockProducts" :key="product.id" class="list-row">
-            <div>
-              <strong>{{ product.title }}</strong>
-              <div class="muted">{{ product.brand || product.category?.name || 'Sin marca' }}</div>
-            </div>
-            <span class="pill">{{ minStock(product) }} uds</span>
+          <StatusPill :value="order.status" />
+          <strong>{{ formatCurrency(order.totalAmount,order.currency) }}</strong>
+        </RouterLink>
+        <p v-if="!orders.length" class="muted">Aquí aparecerán los primeros pedidos.</p>
+      </section>
+      <div class="side">
+        <section class="panel">
+          <header><h2>Por reponer</h2><RouterLink to="/products?stock=low">Ver todos →</RouterLink></header>
+          <RouterLink v-for="item in stock.slice(0,4)" :key="item.id" class="entry" :to="'/products/'+item.id">
+            <strong>{{ item.title }}</strong>
+            <small v-for="variant in item.variants.filter(v => v.isActive !== false && v.availableStock != null && v.availableStock < 5)" :key="variant.id">
+              {{ variant.sku }} · {{ variant.availableStock }} uds.
+            </small>
+          </RouterLink>
+          <p v-if="!stock.length" class="muted">No hay alertas de inventario.</p>
+        </section>
+        <section class="panel">
+          <header><h2>Clientes recientes</h2><RouterLink to="/customers">Ver todos →</RouterLink></header>
+          <div v-for="c in customers.slice(0,3)" :key="c.id" class="entry">
+            <strong>{{ c.fullName }}</strong><small>{{ c.email || c.phone }}</small>
           </div>
-        </div>
-        <div v-else class="empty-state">El inventario minimo luce estable.</div>
-      </article>
-
-      <article class="panel">
-        <h2>Clientes recientes</h2>
-        <div v-if="recentCustomers.length" class="list">
-          <div v-for="customer in recentCustomers" :key="customer.id" class="list-row">
-            <div>
-              <strong>{{ customer.fullName }}</strong>
-              <div class="muted">{{ customer.email || 'Sin email' }}</div>
-            </div>
-            <span class="pill">{{ customer.phone || '--' }}</span>
-          </div>
-        </div>
-        <div v-else class="empty-state">Aun no hay clientes registrados.</div>
-      </article>
-    </section>
+          <p v-if="!customers.length" class="muted">Aún no hay clientes registrados.</p>
+        </section>
+      </div>
+    </div>
   </template>
 </template>
 
 <style scoped>
-h2 {
-  margin-top: 0;
-  margin-bottom: 14px;
-  font-size: 1.05rem;
+.metrics,.overview,.side,.metric { display:grid; gap:16px; min-width:0 }
+.metrics { grid-template-columns:repeat(4,minmax(0,1fr)) }
+.metric { gap:10px; align-content:space-between; font-weight:700 }
+.metric strong { font-size:clamp(20px,2vw,32px); letter-spacing:-.04em; line-height:1.1 }
+.metric:first-child { background:#103572; color:white }
+.metric:first-child small { color:#ffda70 }
+.metric:hover { border-color:var(--accent); box-shadow:0 3px 10px #112b5014 }
+.metric small,.overview header a { color:var(--accent); font-size:13px; font-weight:700 }
+.overview { grid-template-columns:minmax(0,1.85fr) minmax(270px,1fr); align-items:start }
+header,.entry { display:flex; align-items:center; gap:12px; justify-content:space-between }
+header { margin-bottom:10px }
+h2 { margin:0; font-size:17px }
+.entry { border-top:1px solid var(--outline); padding:16px 0; font-size:14px; overflow-wrap:anywhere }
+.entry > div { flex:1 }
+.entry small { display:block; color:var(--muted); margin-top:4px; font-size:13px }
+.side .entry { display:block; padding:10px 0 }
+a.entry:hover,.overview header a:hover { color:var(--accent); text-decoration:underline }
+@media(max-width:1150px){ .overview { grid-template-columns:1fr } .side {grid-template-columns:1fr 1fr} }
+@media(max-width:1050px){ .metrics { grid-template-columns:repeat(2,minmax(0,1fr)) } }
+@media(max-width:650px){
+  .side {grid-template-columns:1fr}
+  .metrics { gap:9px }
+  .metric { padding:12px; font-size:13px; overflow-wrap:anywhere }
+  .metric small {font-size:12px}
+  .entry { flex-wrap:wrap; gap:7px }
+  .entry > div {flex-basis:100%}
 }
 </style>

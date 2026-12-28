@@ -1,114 +1,96 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, ref, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import PageHeader from '@/components/PageHeader.vue'
+import StatusPill from '@/components/StatusPill.vue'
 import { useAdminStore } from '@/stores/admin'
-import { useAuthStore } from '@/stores/auth'
-import { formatCurrency } from '@/utils/formatters'
+import { formatCurrency, formatDateTime } from '@/utils/formatters'
+import { orderStatuses, statusLabel, normalize } from '@/utils/status'
 import { toErrorMessage } from '@/lib/api'
 
-const auth = useAuthStore()
 const admin = useAdminStore()
-
-const loading = ref(false)
+const route = useRoute()
+const router = useRouter()
+const loading = ref(true)
 const errorMessage = ref('')
 const orders = ref([])
-const statusFilter = ref('all')
-
-const loadOrders = async () => {
-  if (!auth.isAuthenticated) return
-
+const search = ref('')
+function queryFilter(key) {
+  return computed({
+    get: () => route.query[key] || '',
+    set: value => router.replace({query:{ ...route.query,[key]:value || undefined }}),
+  })
+}
+const status = queryFilter('status')
+const payment = queryFilter('payment')
+function reset() {
+  search.value = ''
+  router.replace('/orders')
+}
+async function load() {
   loading.value = true
   errorMessage.value = ''
-
   try {
-    const path =
-      statusFilter.value === 'all'
-        ? '/admin/orders'
-        : `/admin/orders?status=${encodeURIComponent(statusFilter.value)}`
-
-    const payload = await admin.authorizedRequest(path)
-    orders.value = Array.isArray(payload) ? payload : []
+    const data = await admin.authorizedRequest('/admin/orders')
+    orders.value = [...data].sort((a,b) => new Date(b.createdAt)-new Date(a.createdAt))
   } catch (error) {
     errorMessage.value = toErrorMessage(error, 'No se pudieron cargar los pedidos.')
   } finally {
     loading.value = false
   }
 }
-
-watch(
-  () => [admin.requestScopeKey, statusFilter.value],
-  () => {
-    void loadOrders()
-  },
-  { immediate: true },
-)
-
-const sortedOrders = computed(() =>
-  [...orders.value].sort((left, right) => new Date(right.createdAt) - new Date(left.createdAt)),
-)
+onMounted(load)
+const filtered = computed(() => {
+  const needle = normalize(search.value)
+  return orders.value.filter(o =>
+    (!status.value || o.status === status.value) &&
+    (!payment.value || o.paymentStatus === payment.value) &&
+    (payment.value !== 'paid' || !['cancelled','refunded'].includes(o.status)) &&
+    normalize(['#'+o.orderNumber, o.customer?.fullName, o.customer?.email, o.customer?.phone].join(' ')).includes(needle))
+})
 </script>
-
 <template>
-  <PageHeader
-    title="Pedidos"
-    description="Monitorea estados, cobro y fulfillment desde una sola vista."
-  />
-
-  <div v-if="errorMessage" class="status-message status-message--error fade-in">{{ errorMessage }}</div>
-
-  <section class="panel fade-in">
-    <div class="field-grid">
-      <label class="field">
-        <span>Filtrar por estado</span>
-        <select v-model="statusFilter">
-          <option value="all">Todos</option>
-          <option value="pending_payment">pending_payment</option>
-          <option value="paid">paid</option>
-          <option value="processing">processing</option>
-          <option value="fulfilled">fulfilled</option>
-          <option value="cancelled">cancelled</option>
-          <option value="refunded">refunded</option>
-        </select>
-      </label>
-    </div>
+  <PageHeader title="Pedidos" />
+  <section class="panel field-grid filters">
+    <label class="field">Buscar pedido
+      <input type="search" v-model="search" placeholder="Número, cliente, correo o teléfono">
+    </label>
+    <label class="field">Estado del pedido
+      <select v-model="status">
+        <option value="">Todos</option>
+        <option v-for="key in orderStatuses" :key="key" :value="key">{{ statusLabel(key) }}</option>
+      </select>
+    </label>
+    <label class="field">Pago
+      <select v-model="payment">
+        <option value="">Todos</option>
+        <option v-for="key in ['unpaid','pending','paid','failed','refunded']" :key="key" :value="key">{{ statusLabel(key) }}</option>
+      </select>
+    </label>
+    <button class="btn btn-ghost" :disabled="!search && !status && !payment" @click="reset">Limpiar filtros</button>
   </section>
-
-  <section v-if="loading" class="panel fade-in">
-    <p class="muted">Cargando pedidos...</p>
-  </section>
-
-  <section v-else class="panel fade-in">
-    <div v-if="sortedOrders.length" class="table-wrap">
-      <table class="table">
-        <thead>
-          <tr>
-            <th>Orden</th>
-            <th>Cliente</th>
-            <th>Total</th>
-            <th>Status</th>
-            <th>Pago</th>
-            <th>Fulfillment</th>
-            <th></th>
-          </tr>
-        </thead>
+  <div v-if="errorMessage" role="alert" class="status-message status-message--error">
+    {{ errorMessage }} <button class="btn btn-ghost" @click="load">Reintentar</button>
+  </div>
+  <p v-else-if="loading" role="status">Cargando pedidos…</p>
+  <section v-else class="panel">
+    <p class="results" role="status">{{ filtered.length }} de {{ orders.length }} pedidos</p>
+    <div v-if="filtered.length" class="table-wrap">
+      <table class="table responsive">
+        <thead><tr><th>Pedido</th><th>Cliente</th><th>Total</th><th>Estado</th><th>Pago</th><th>Entrega</th><th></th></tr></thead>
         <tbody>
-          <tr v-for="order in sortedOrders" :key="order.id">
-            <td>#{{ order.orderNumber }}</td>
-            <td>{{ order.customer?.fullName || 'Sin cliente' }}</td>
-            <td>{{ formatCurrency(order.totalAmount) }}</td>
-            <td><span class="pill">{{ order.status }}</span></td>
-            <td><span class="pill">{{ order.paymentStatus }}</span></td>
-            <td><span class="pill">{{ order.fulfillmentStatus || 'unfulfilled' }}</span></td>
-            <td>
-              <RouterLink class="btn btn-ghost" :to="{ name: 'order-detail', params: { id: order.id } }">
-                Ver
-              </RouterLink>
-            </td>
+          <tr v-for="o in filtered" :key="o.id">
+            <td><strong>#{{ o.orderNumber }}</strong><small class="muted">{{ formatDateTime(o.createdAt) }}</small></td>
+            <td data-label="Cliente">{{ o.customer?.fullName || 'Sin cliente' }}</td>
+            <td data-label="Total">{{ formatCurrency(o.totalAmount,o.currency) }}</td>
+            <td data-label="Estado"><StatusPill :value="o.status"/></td>
+            <td data-label="Pago"><StatusPill :value="o.paymentStatus"/></td>
+            <td data-label="Entrega"><StatusPill :value="o.fulfillmentStatus || 'unfulfilled'"/></td>
+            <td><RouterLink class="btn btn-ghost" :to="'/orders/'+o.id">Ver pedido</RouterLink></td>
           </tr>
         </tbody>
       </table>
     </div>
-
-    <div v-else class="empty-state">No hay pedidos para el filtro seleccionado.</div>
+    <div v-else class="empty-state">No hay pedidos que coincidan con estos filtros.</div>
   </section>
 </template>

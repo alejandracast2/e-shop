@@ -13,6 +13,7 @@ type StoreContext = { tenantId: string; storeId: string };
 const CART_RELATIONS = {
   items: {
     variant: {
+      attributes: { attributeDefinition: true, valueOption: true },
       product: {
         images: { file: true },
       },

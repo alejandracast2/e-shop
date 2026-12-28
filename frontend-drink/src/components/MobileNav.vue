@@ -15,6 +15,7 @@ const cart = useStorefrontCartStore()
 const ui = useStorefrontUiStore()
 const catalog = useStorefrontCatalogStore()
 const menu = ref(null)
+const peso = new Intl.NumberFormat('es-CO', {style:'currency',currency:'COP',maximumFractionDigits:0})
 const items = [
   ['home', 'Inicio', 'M3 10 12 3l9 7v11h-6v-7H9v7H3Z'],
   ['products', 'Categorías', 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z'],
@@ -44,17 +45,17 @@ defineExpose({ open: () => menu.value.showModal() })
 <template>
   <nav class="mobile-tabs" aria-label="Navegación principal">
     <button v-for="[name, title, path] in items" :key="name" :aria-current="active === name ? 'page' : undefined"
-      @click="navigate(name)">
+      :aria-label="name === 'cart' ? 'Carrito, total ' + peso.format(cart.total) : title" @click="navigate(name)">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="path"/></svg>
-      {{ title }}
+      {{ name === 'cart' && cart.cartCount ? peso.format(cart.total) : title }}
       <b v-if="name === 'cart' && cart.cartCount">{{ cart.cartCount }}</b>
     </button>
   </nav>
   <dialog ref="menu" class="mobile-sheet" aria-label="Categorías" @click.self="menu.close()">
     <div>
       <header><h2>Categorías</h2><button aria-label="Cerrar categorías" @click="menu.close()">×</button></header>
-      <button class="all" @click="select()">Toda la bodega <span>→</span></button>
+      <button class="all" @click="select()">Todo el catálogo <span>→</span></button>
       <p v-if="categories.loading">Cargando categorías…</p>
       <p v-else-if="categories.error" role="alert">{{ categories.error }}</p>
       <template v-for="root in categories.rootCategories" :key="root.id">
@@ -72,7 +73,7 @@ defineExpose({ open: () => menu.value.showModal() })
 <style scoped>
 .mobile-tabs { display:none }
 @media(max-width:900px){
-  .mobile-tabs { position:fixed; z-index:45; inset:auto 0 0; display:grid; grid-template-columns:repeat(5,1fr); background:var(--white); border-top:1px solid var(--line); box-shadow:0 -5px 20px #41120e09; padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) }
+  .mobile-tabs { position:fixed; z-index:45; inset:auto 0 0; display:grid; grid-template-columns:1fr 1fr 1fr 1.2fr 1fr; background:var(--white); border-top:1px solid var(--line); box-shadow:0 -5px 20px #41120e09; padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) }
   .mobile-tabs button { display:grid; justify-items:center; align-content:center; gap:4px; position:relative; color:var(--text-secondary); padding:0; height:64px; font-size:clamp(10px,2.7vw,12px); font-weight:700 }
   .mobile-tabs button[aria-current] { color:var(--wine); font-weight:800 }
   .mobile-tabs button[aria-current]::before { content:''; position:absolute; top:0; width:32px; height:3px; border-radius:0 0 5px 5px; background:currentColor }

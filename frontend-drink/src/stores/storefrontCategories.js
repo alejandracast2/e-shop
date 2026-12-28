@@ -1,7 +1,13 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 
-import { storefrontRequest } from '../lib/storefrontApi'
+import { storefrontEnvironment, storefrontRequest } from '../lib/storefrontApi'
+
+function priority(category) {
+  if (/^cervezas?$/i.test(category.name)) return 0
+  if (/^aguardientes?$/i.test(category.name)) return 1
+  return 2
+}
 
 function flattenCategoryTree(nodes, accumulator = []) {
   nodes.forEach((node) => {
@@ -35,12 +41,14 @@ export const useStorefrontCategoriesStore = defineStore('storefrontCategories', 
 
   const flattenedCategories = computed(() => flattenCategoryTree(categories.value))
 
-  const rootCategories = computed(() =>
-    categories.value.map((category) => ({
+  const rootCategories = computed(() => {
+    const roots = categories.value.map((category) => ({
       ...category,
       childrenCount: Array.isArray(category.children) ? category.children.length : 0,
-    })),
-  )
+    }))
+    if (storefrontEnvironment.storeSlug === 'la-cantina') roots.sort((a,b) => priority(a) - priority(b))
+    return roots
+  })
 
   function getRootCategoryId(categoryId) {
     if (!categoryId) return ''
@@ -48,9 +56,9 @@ export const useStorefrontCategoriesStore = defineStore('storefrontCategories', 
   }
 
   function getCategoryName(categoryId) {
-    if (!categoryId) return 'Toda la bodega'
+    if (!categoryId) return 'Todo el catálogo'
     return flattenedCategories.value.find((category) => category.id === categoryId)?.name
-      || 'Toda la bodega'
+      || 'Todo el catálogo'
   }
 
   async function loadCategories(options = {}) {

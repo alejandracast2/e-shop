@@ -1,6 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { PresentationDto } from './dto/presentation.dto';
+import { InventoryLevel } from '../inventory/entities/inventory-level.entity';
+import { Warehouse } from '../inventory/entities/warehouse.entity';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { RequestContextService } from '../tenancy/request-context.service';
 import { OrderItem } from '../orders/entities/order-item.entity';
 import { Category } from './entities/category.entity';
@@ -219,6 +222,11 @@ export class CatalogService {
         await manager.getRepository(ProductAttributeValue).save(productAttrs);
       }
 
+      if (dto.presentations?.length) {
+        if (dto.variants) throw new BadRequestException('Usa una sola lista de presentaciones.');
+        await this.savePresentations(manager, savedProduct.id, dto.presentations);
+      }
+
       if (dto.variants?.length) {
         for (const variantDto of dto.variants) {
           await this.createVariantInternal(manager, savedProduct.id, variantDto);
@@ -258,7 +266,7 @@ export class CatalogService {
         throw new NotFoundException('Product not found');
       }
 
-      const { attributes, variants, tags, images, ...patch } = dto;
+      const { attributes, variants, presentations, tags, images, ...patch } = dto;
       const updated = productRepo.merge(product, {
         ...patch,
         status: patch.status ?? product.status,
@@ -283,6 +291,11 @@ export class CatalogService {
           );
           await attrRepo.save(rows);
         }
+      }
+
+      if (presentations?.length) {
+        if (variants) throw new BadRequestException('Usa una sola lista de presentaciones.');
+        await this.savePresentations(manager, saved.id, presentations);
       }
 
       if (variants !== undefined && variants !== null) {
@@ -396,6 +409,15 @@ export class CatalogService {
       throw new NotFoundException('Product not found');
     }
     await this.attachAvailability({ tenantId, storeId }, [product]);
+    const warehouse = await this.dataSource.getRepository(Warehouse).findOneBy({ tenantId, storeId });
+    const levels = warehouse && product.variants?.length
+      ? await this.dataSource.getRepository(InventoryLevel).findBy({
+          tenantId, storeId, warehouseId: warehouse.id, variantId: In(product.variants.map(v => v.id)),
+        }) : [];
+    for (const variant of product.variants ?? []) {
+      const level = levels.find(l => l.variantId === variant.id);
+      Object.assign(variant, { onHand: level?.onHand ?? 0, reserved: level?.reserved ?? 0 });
+    }
     this.sortProductImages([product]);
     return product;
   }
@@ -424,6 +446,9 @@ export class CatalogService {
     const query = this.productRepository
       .createQueryBuilder('product')
       .leftJoinAndSelect('product.variants', 'variant')
+      .leftJoinAndSelect('variant.attributes', 'va')
+      .leftJoinAndSelect('va.attributeDefinition', 'definition')
+      .leftJoinAndSelect('va.valueOption', 'optionValue')
       .leftJoinAndSelect('product.images', 'image')
       .leftJoinAndSelect('image.file', 'file')
       .where('product.tenantId = :tenantId', { tenantId })
@@ -566,6 +591,46 @@ export class CatalogService {
     }
 
     return [...ids];
+  }
+
+  // Called only after the parent product has been scoped to the current store.
+  private async savePresentations(manager: EntityManager, productId: string, rows: PresentationDto[]) {
+    const scope = this.getContext();
+    const repo = manager.getRepository(ProductVariant);
+    const canAdjust = this.requestContext.user?.roles?.some(r =>
+      ['store_admin', 'tenant_owner'].includes(r.role) &&
+      (!r.storeId || r.storeId === scope.storeId) && (!r.tenantId || r.tenantId === scope.tenantId));
+    const definition = await manager.getRepository(AttributeDefinition).findOne({
+      where: { ...scope, code: 'presentacion' }, relations: { options: true },
+    });
+    for (const row of rows) {
+      if (row.onHand != null && !canAdjust) throw new ForbiddenException('Sin permiso para modificar inventario.');
+      const variant = row.id
+        ? await repo.findOne({ where: { id: row.id, productId }, lock: { mode: 'pessimistic_write' } })
+        : repo.create({ productId });
+      if (!variant) throw new NotFoundException('No se encontró la presentación en este producto.');
+      if (!row.id && row.price == null) throw new BadRequestException('Falta el precio de la presentación.');
+      if (row.price != null) variant.price = row.price;
+      if (row.sku != null) variant.sku = row.sku.trim() || null;
+      if (row.barcode != null) variant.barcode = row.barcode.trim() || null;
+      if (row.isActive != null) variant.isActive = row.isActive;
+      const saved = await repo.save(variant);
+      if (row.label != null) {
+        const label = row.label.trim();
+        if (!definition || !label) throw new BadRequestException('Revisa el nombre de la presentación.');
+        const attributes = manager.getRepository(VariantAttributeValue);
+        const key = { variantId: saved.id, attributeDefinitionId: definition.id };
+        const current = await attributes.findOneBy(key);
+        const option = definition.options?.find(o => o.value === label);
+        await attributes.save({ ...current, ...key, valueOptionId: option?.id ?? null,
+          valueText: option ? null : label });
+      }
+      if (row.onHand != null) {
+        await this.inventoryService.setStockInTransaction(manager, {
+          ...scope, variantId: saved.id, onHand: row.onHand, reason: 'Admin update',
+        });
+      }
+    }
   }
 
   private async createVariantInternal(

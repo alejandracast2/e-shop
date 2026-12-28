@@ -1,5 +1,9 @@
 <script setup>
+import { presentationName } from '@/utils/presentations'
 import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { lowStock, normalize } from '@/utils/status'
+import StatusPill from '@/components/StatusPill.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { useAdminStore } from '@/stores/admin'
 import { useAuthStore } from '@/stores/auth'
@@ -16,7 +20,15 @@ const actionError = ref('')
 const actionLoadingId = ref('')
 const products = ref([])
 const search = ref('')
-const statusFilter = ref('all')
+const route = useRoute()
+const router = useRouter()
+const statusFilter = ref(route.query.status || 'all')
+const stock = ref(route.query.stock || 'all')
+function clearFilters() {
+  search.value = ''
+  stock.value = statusFilter.value = 'all'
+  router.replace('/products')
+}
 
 const loadProducts = async () => {
   if (!auth.isAuthenticated) return
@@ -42,18 +54,20 @@ watch(
   { immediate: true },
 )
 
-const primaryVariant = (product) => product.variants?.[0] || null
+
 
 const totalStock = (product) =>
   (product.variants || []).reduce((sum, variant) => sum + Number(variant.availableStock || 0), 0)
 
 const filteredProducts = computed(() => {
-  const needle = search.value.trim().toLowerCase()
+  const needle = normalize(search.value)
 
   return products.value.filter((product) => {
     const matchesStatus = statusFilter.value === 'all' || product.status === statusFilter.value
     if (!matchesStatus) return false
 
+    if (stock.value === 'low' && !lowStock(product)) return false
+    if (stock.value === 'empty' && totalStock(product) > 0) return false
     if (!needle) return true
 
     const candidate = [
@@ -61,14 +75,14 @@ const filteredProducts = computed(() => {
       product.brand,
       product.category?.name,
       formatProductTags(product.tags),
-      primaryVariant(product)?.sku,
+      ...(product.variants || []).flatMap(v => [v.sku,v.barcode]),
       product.description,
     ]
       .filter(Boolean)
       .join(' ')
       .toLowerCase()
 
-    return candidate.includes(needle)
+    return normalize(candidate).includes(needle)
   })
 })
 
@@ -94,7 +108,7 @@ const toggleActive = async (product) => {
 </script>
 
 <template>
-  <PageHeader title="Productos" description="Gestiona catalogo, visibilidad y datos clave por variante.">
+  <PageHeader title="Productos" description="Busca por nombre, marca, categoría o código de cualquier presentación.">
     <template #actions>
       <RouterLink class="btn btn-primary" :to="{ name: 'product-create' }">Agregar producto</RouterLink>
     </template>
@@ -104,21 +118,29 @@ const toggleActive = async (product) => {
   <div v-if="actionError" class="status-message status-message--error fade-in">{{ actionError }}</div>
 
   <section class="panel fade-in">
-    <div class="field-grid">
+    <div class="field-grid filters">
       <label class="field">
         <span>Buscar</span>
-        <input v-model.trim="search" type="text" placeholder="Titulo, marca, categoria o SKU" />
+        <input v-model.trim="search" type="search" placeholder="Nombre, SKU o código de barras" />
       </label>
 
       <label class="field">
         <span>Estado</span>
         <select v-model="statusFilter">
           <option value="all">Todos</option>
-          <option value="active">active</option>
-          <option value="draft">draft</option>
-          <option value="archived">archived</option>
+          <option value="active">Activo</option>
+          <option value="draft">Borrador</option>
+          <option value="archived">Archivado</option>
         </select>
       </label>
+      <label class="field">Inventario
+        <select v-model="stock">
+          <option value="all">Todos</option>
+          <option value="low">Menos de 5 por variante activa</option>
+          <option value="empty">Sin existencias</option>
+        </select>
+      </label>
+      <button class="btn btn-ghost" :disabled="!search && stock==='all' && statusFilter==='all'" @click="clearFilters">Limpiar filtros</button>
     </div>
   </section>
 
@@ -127,17 +149,15 @@ const toggleActive = async (product) => {
   </section>
 
   <section v-else class="panel fade-in">
+    <p class="results" role="status">{{ filteredProducts.length }} de {{ products.length }} productos</p>
     <div v-if="filteredProducts.length" class="table-wrap">
-      <table class="table">
+      <table class="table responsive">
         <thead>
           <tr>
             <th>Producto</th>
-            <th>Categoria</th>
-            <th>SKU</th>
-            <th>Precio</th>
-            <th>Etiquetas</th>
-            <th>Stock</th>
-            <th>Status</th>
+            <th>Presentaciones y precios</th>
+            <th>Unidades</th>
+            <th>Estado</th>
             <th></th>
           </tr>
         </thead>
@@ -145,20 +165,19 @@ const toggleActive = async (product) => {
           <tr v-for="product in filteredProducts" :key="product.id">
             <td>
               <strong>{{ product.title }}</strong>
-              <div class="muted">{{ product.description || 'Sin descripcion' }}</div>
+              <small class="muted">{{ [product.brand,product.category?.name].filter(Boolean).join(' · ') }}</small>
+              <small v-if="product.tags?.length">{{ formatProductTags(product.tags) }}</small>
             </td>
             <td>
-              <div>{{ product.category?.name || 'Sin categoria' }}</div>
-              <div class="muted">{{ product.brand || 'Sin marca' }}</div>
+              <div v-for="v in product.variants" :key="v.id" class="variant">
+                <span>{{ [presentationName(v), v.sku].filter(Boolean).join(" · ") }}{{ v.isActive === false ? ' (inactiva)' : '' }}</span>
+                <b>{{ formatCurrency(v.price) }}</b>
+                <span :class="{'pill pill--warn': v.availableStock < 5}">{{ v.availableStock ?? '—' }} uds.</span>
+              </div>
+              <span v-if="!product.variants?.length">Sin presentaciones</span>
             </td>
-            <td>{{ primaryVariant(product)?.sku || '--' }}</td>
-            <td>{{ primaryVariant(product) ? formatCurrency(primaryVariant(product).price) : '--' }}</td>
-            <td>
-              <span v-if="product.tags?.length">{{ formatProductTags(product.tags) }}</span>
-              <span v-else class="muted">--</span>
-            </td>
-            <td>{{ totalStock(product) }}</td>
-            <td><span class="pill">{{ product.status }}</span></td>
+            <td data-label="Total de unidades">{{ totalStock(product) }}</td>
+            <td data-label="Estado"><StatusPill :value="product.status" /></td>
             <td>
               <div class="actions-row">
                 <RouterLink class="btn btn-ghost" :to="{ name: 'product-edit', params: { id: product.id } }">
@@ -170,7 +189,7 @@ const toggleActive = async (product) => {
                   :disabled="actionLoadingId === product.id"
                   @click="toggleActive(product)"
                 >
-                  {{ product.status === 'active' ? 'Archivar' : 'Reactivar' }}
+                  {{ product.status === 'active' ? 'Archivar' : product.status === 'draft' ? 'Publicar' : 'Reactivar' }}
                 </button>
               </div>
             </td>
@@ -182,3 +201,9 @@ const toggleActive = async (product) => {
     <div v-else class="empty-state">No hay productos que coincidan con el filtro actual.</div>
   </section>
 </template>
+
+<style scoped>
+.variant { display:flex; align-items:center; gap:8px; justify-content:space-between; flex-wrap:wrap; width:100%; padding:4px 0; font-size:12px }
+.variant span:first-child {flex:1; min-width:78px; color:var(--muted)}
+.variant span:last-child {min-width:55px;text-align:right}
+</style>

@@ -2,6 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import PageHeader from '@/components/PageHeader.vue'
+import { presentationRow, changes } from '@/utils/presentations'
 import ProductForm from '@/components/ProductForm.vue'
 import { useAdminStore } from '@/stores/admin'
 import { useAuthStore } from '@/stores/auth'
@@ -20,64 +21,66 @@ const errorMessage = ref('')
 const successMessage = ref('')
 const categoriesRaw = ref([])
 const productTypes = ref([])
+const definition = ref(null)
 const product = ref(null)
 
 const form = reactive({
   title: '',
   slug: '',
   brand: '',
-  sku: '',
-  barcode: '',
+  variants: [presentationRow()],
   categoryId: '',
   productTypeId: '',
   description: '',
   images: [],
   tagsText: '',
-  price: 0,
-  stock: 0,
+
   status: 'active',
 })
 
 const categoryOptions = computed(() => flattenCategoryOptions(categoriesRaw.value))
-const primaryVariantId = computed(() => product.value?.variants?.[0]?.id || null)
 const stockHint = computed(() =>
   auth.canManageInventory
     ? ''
     : 'Puedes editar los datos del producto, pero no el stock porque tu rol no administra inventario.',
 )
 
-// Al reclasificar, evita reenviar el stock disponible como existencia física.
-const otherFields = () => JSON.stringify({ ...form, categoryId: undefined })
-let initialFields = ''
+function generalFields() {
+  return {
+    title: form.title, slug: form.slug, brand: form.brand || null,
+    description: form.description || null, images: normalizeProductImages(form.images),
+    tags: parseProductTags(form.tagsText), status: form.status,
+    categoryId: form.categoryId || null, productTypeId: form.productTypeId || null,
+  }
+}
+let initialFields = {}
 
 const applyProductToForm = (value) => {
   if (!value) return
 
-  const variant = value.variants?.[0] || {}
+  form.variants = (value.variants || []).map(presentationRow)
   form.title = value.title || ''
   form.slug = value.slug || ''
   form.brand = value.brand || ''
-  form.sku = variant.sku || ''
-  form.barcode = variant.barcode || ''
   form.categoryId = value.category?.id || ''
   form.productTypeId = value.productTypeId || ''
   form.description = value.description || ''
   form.images = normalizeProductImages(value.images)
   form.tagsText = formatProductTags(value.tags)
-  form.price = Number(variant.price || 0)
-  form.stock = Number(variant.availableStock || 0)
   form.status = value.status || 'active'
-  initialFields = otherFields()
+  initialFields = generalFields()
 }
 
 const loadDependencies = async () => {
-  const [categoryPayload, typePayload] = await Promise.all([
+  const [categoryPayload, typePayload, attributes] = await Promise.all([
     admin.authorizedRequest('/admin/categories'),
     admin.authorizedRequest('/admin/product-types'),
+    admin.authorizedRequest('/admin/attributes'),
   ])
 
   categoriesRaw.value = Array.isArray(categoryPayload) ? categoryPayload : []
   productTypes.value = Array.isArray(typePayload) ? typePayload : []
+  definition.value = attributes.find(a => a.code === 'presentacion')
 }
 
 const loadProduct = async () => {
@@ -114,54 +117,21 @@ const updateProduct = async () => {
   successMessage.value = ''
 
   try {
-    if (form.categoryId && form.categoryId !== product.value?.category?.id && otherFields() === initialFields) {
-      await admin.authorizedRequest(`/admin/products/${route.params.id}`, {
-        method: 'PATCH',
-        body: { categoryId: form.categoryId },
-      })
-      await loadProduct()
-      if (!errorMessage.value) successMessage.value = 'Categoria actualizada.'
+    const body = {}
+    for (const [key, value] of Object.entries(generalFields())) {
+      if (JSON.stringify(value) !== JSON.stringify(initialFields[key])) body[key] = value
+    }
+    const rows = changes(form.variants, auth.canManageInventory, definition.value)
+    if (rows.length) body.presentations = rows
+    if (!Object.keys(body).length) {
+      successMessage.value = 'No hay cambios pendientes.'
       return
     }
-
-    await admin.authorizedRequest(`/admin/products/${route.params.id}`, {
-      method: 'PATCH',
-      body: {
-        title: form.title,
-        slug: form.slug,
-        brand: form.brand || undefined,
-        description: form.description || undefined,
-        images: normalizeProductImages(form.images),
-        tags: parseProductTags(form.tagsText),
-        status: form.status,
-        categoryId: form.categoryId || undefined,
-        productTypeId: form.productTypeId || undefined,
-      },
-    })
-
-    if (primaryVariantId.value) {
-      await admin.authorizedRequest(`/admin/variants/${primaryVariantId.value}`, {
-        method: 'PATCH',
-        body: {
-          sku: form.sku || undefined,
-          barcode: form.barcode || undefined,
-          price: form.price,
-        },
-      })
-
-      if (auth.canManageInventory) {
-        await admin.authorizedRequest(`/admin/inventory/variants/${primaryVariantId.value}/stock`, {
-          method: 'POST',
-          body: { onHand: form.stock },
-        })
-      }
-    }
-
-    successMessage.value = auth.canManageInventory
-      ? 'Cambios guardados.'
-      : 'Producto actualizado. El stock no se modifico por permisos.'
-
-    await loadProduct()
+    const saved = await admin.authorizedRequest(`/admin/products/${product.value.id}`, { method: 'PATCH', body })
+    if (saved.id !== route.params.id) return
+    product.value = saved
+    applyProductToForm(saved)
+    successMessage.value = 'Cambios guardados.'
   } catch (error) {
     errorMessage.value = toErrorMessage(error, 'No se pudieron guardar los cambios.')
   } finally {
@@ -173,7 +143,7 @@ const updateProduct = async () => {
 <template>
   <PageHeader
     title="Editar producto"
-    description="Actualiza datos comerciales, variante principal y visibilidad del articulo."
+    description="Cambia los precios, códigos y existencias de cada presentación y guarda todo al final."
   />
 
   <div v-if="errorMessage" class="status-message status-message--error fade-in">
@@ -189,6 +159,7 @@ const updateProduct = async () => {
 
     <ProductForm
       :form="form"
+      :definition="definition"
       :categories="categoryOptions"
       :product-types="productTypes"
       :loading="saving"

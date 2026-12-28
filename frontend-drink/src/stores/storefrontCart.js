@@ -1,3 +1,4 @@
+import { presentationLabel } from '../lib/presentations'
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 
@@ -10,7 +11,7 @@ import {
 
 const CART_STORAGE_KEY = 'frontend-drink-cart-id'
 const CART_IMAGE_STORAGE_KEY = 'frontend-drink-cart-images'
-const SHIPPING_THRESHOLD = 180000
+export const SHIPPING_THRESHOLD = 180000
 const SHIPPING_PRICE = 11000
 
 function normalizeCartQuantity(value) {
@@ -72,6 +73,8 @@ export const useStorefrontCartStore = defineStore('storefrontCart', () => {
         return {
           id: item.id,
           variantId: item.variantId || item.variant?.id || '',
+          presentation: item.variant ? presentationLabel(item.variant) : '',
+          brand: item.variant?.product?.brand || '',
           productId: item.variant?.product?.id || '',
           title:
             item.titleSnapshot
@@ -180,7 +183,6 @@ export const useStorefrontCartStore = defineStore('storefrontCart', () => {
   }
 
   async function addProductToCart(product, quantity = 1) {
-    console.log('Adding product to cart:', product, 'Quantity:', quantity)
     if (!product?.variantId) return null
 
     rememberProductImage(product)

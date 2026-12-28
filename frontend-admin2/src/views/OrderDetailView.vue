@@ -85,8 +85,10 @@ const updateOrder = async () => {
 <template>
   <PageHeader
     :title="orderLabel"
-    description="Revisa items, cliente y estado operativo del pedido."
-  />
+    description="Consulta los productos, el pago y la entrega."
+  >
+    <template #actions><RouterLink to="/orders" class="btn btn-ghost">Volver a pedidos</RouterLink></template>
+  </PageHeader>
 
   <div v-if="errorMessage" class="status-message status-message--error fade-in">{{ errorMessage }}</div>
   <div v-if="successMessage" class="status-message status-message--success fade-in">{{ successMessage }}</div>
@@ -102,36 +104,36 @@ const updateOrder = async () => {
         <h2>Estado</h2>
 
         <label class="field">
-          <span>Status</span>
+          <span>Estado</span>
           <select v-model="form.status" :disabled="!canUpdate">
-            <option value="pending_payment">pending_payment</option>
-            <option value="paid">paid</option>
-            <option value="processing">processing</option>
-            <option value="fulfilled">fulfilled</option>
-            <option value="cancelled">cancelled</option>
-            <option value="refunded">refunded</option>
+            <option value="pending_payment">Pendiente de pago</option>
+            <option value="paid">Pagado</option>
+            <option value="processing">En preparación</option>
+            <option value="fulfilled">Completado</option>
+            <option value="cancelled">Cancelado</option>
+            <option value="refunded">Reembolsado</option>
           </select>
         </label>
 
         <label class="field">
           <span>Pago</span>
           <select v-model="form.paymentStatus" :disabled="!canUpdate">
-            <option value="unpaid">unpaid</option>
-            <option value="pending">pending</option>
-            <option value="paid">paid</option>
-            <option value="failed">failed</option>
-            <option value="refunded">refunded</option>
+            <option value="unpaid">Sin pagar</option>
+            <option value="pending">Pendiente</option>
+            <option value="paid">Pagado</option>
+            <option value="failed">Fallido</option>
+            <option value="refunded">Reembolsado</option>
           </select>
         </label>
 
         <label class="field">
-          <span>Fulfillment</span>
+          <span>Entrega</span>
           <select v-model="form.fulfillmentStatus" :disabled="!canUpdate">
-            <option value="unfulfilled">unfulfilled</option>
-            <option value="partial">partial</option>
-            <option value="fulfilled">fulfilled</option>
-            <option value="shipped">shipped</option>
-            <option value="delivered">delivered</option>
+            <option value="unfulfilled">Sin preparar</option>
+            <option value="partial">Parcial</option>
+            <option value="fulfilled">Completado</option>
+            <option value="shipped">Enviado</option>
+            <option value="delivered">Entregado</option>
           </select>
         </label>
 
@@ -144,18 +146,18 @@ const updateOrder = async () => {
         <h2>Cliente</h2>
         <p><strong>{{ order.customer?.fullName || 'Sin cliente' }}</strong></p>
         <p class="muted">{{ order.customer?.email || 'Sin email' }}</p>
-        <p class="muted">{{ order.customer?.phone || 'Sin telefono' }}</p>
+        <p class="muted">{{ order.customer?.phone || 'Sin teléfono' }}</p>
       </article>
 
       <article class="panel">
         <h2>Totales</h2>
-        <p class="order-total">{{ formatCurrency(order.totalAmount) }}</p>
-        <p class="muted">Subtotal: {{ formatCurrency(order.subtotalAmount) }}</p>
+        <p class="order-total">{{ formatCurrency(order.totalAmount,order.currency) }}</p>
+        <p class="muted">Subtotal: {{ formatCurrency(order.subtotalAmount,order.currency) }}</p>
       </article>
     </section>
 
     <section class="panel fade-in">
-      <h2>Items</h2>
+      <h2>Productos</h2>
 
       <div v-if="order.items?.length" class="list">
         <div v-for="item in order.items" :key="item.id" class="list-row">
@@ -164,11 +166,11 @@ const updateOrder = async () => {
             <div class="muted">Cantidad: {{ item.quantity }}</div>
             <div class="muted">SKU: {{ item.skuSnapshot || '--' }}</div>
           </div>
-          <div>{{ formatCurrency(item.totalPrice) }}</div>
+          <div>{{ formatCurrency(item.totalPrice,order.currency) }}</div>
         </div>
       </div>
 
-      <div v-else class="empty-state">Este pedido no tiene items registrados.</div>
+      <div v-else class="empty-state">Este pedido no tiene productos registrados.</div>
     </section>
   </template>
 

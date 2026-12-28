@@ -1,9 +1,9 @@
 <script setup>
-import { storefrontImage } from '../../lib/storefrontApi'
+import ProductPhoto from './ProductPhoto.vue'
 import { computed, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 
-import { useStorefrontCartStore } from '../../stores/storefrontCart'
+import { useStorefrontCartStore, SHIPPING_THRESHOLD as FREE_SHIPPING_THRESHOLD } from '../../stores/storefrontCart'
 import { useStorefrontUiStore } from '../../stores/storefrontUi'
 import { useStorefrontAuthStore } from '../../stores/storefrontAuth'
 
@@ -14,7 +14,6 @@ const authStore = useStorefrontAuthStore()
 const { cartItems, cartCount, subtotal, shipping, total, loading, error } = storeToRefs(cartStore)
 const { cartOpen } = storeToRefs(uiStore)
 
-const FREE_SHIPPING_THRESHOLD = 180000
 const shippingProgress = computed(() =>
   Math.min((Number(subtotal.value || 0) / FREE_SHIPPING_THRESHOLD) * 100, 100),
 )
@@ -32,16 +31,6 @@ function formatCurrency(value) {
     currency: 'COP',
     maximumFractionDigits: 0,
   }).format(Number(value || 0))
-}
-
-function initialsFor(title) {
-  return String(title || '')
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((token) => token[0])
-    .join('')
-    .toUpperCase()
 }
 
 function changeQuantity(item, quantity) {
@@ -113,7 +102,7 @@ function beginCheckout() {
       </section>
 
       <div v-if="!cartItems.length" class="drawer-empty">
-        <span class="empty-mark">LC</span>
+        <img class="empty-mark" src="/cantina.svg?v=2" alt="">
         <h3>Mi carrito está vacío</h3>
         <p>Agrega productos del catálogo y aquí verás el resumen de tu pedido.</p>
         <button class="empty-action" type="button" @click="uiStore.closeCart">
@@ -124,12 +113,11 @@ function beginCheckout() {
       <div v-else class="drawer-body" role="list">
         <article v-for="item in cartItems" :key="item.id" class="drawer-item" role="listitem">
           <div class="item-image" aria-hidden="true">
-            <img v-if="item.imageUrl" loading="lazy" decoding="async" :src="storefrontImage(item.imageUrl)" :alt="item.title" />
-            <span v-else>{{ initialsFor(item.title) }}</span>
+            <ProductPhoto :product="item" thumbnail />
           </div>
           <div class="item-copy">
             <strong class="item-name">{{ item.title }}</strong>
-            <span class="item-detail">Precio por unidad</span>
+            <span class="item-detail">{{ item.presentation || 'Precio por unidad' }}</span>
           </div>
           <div class="item-pricing">
             <strong class="item-total">{{ formatCurrency(item.unitPrice) }}</strong>
@@ -299,7 +287,7 @@ function beginCheckout() {
   padding: 11px 12px;
   border: 1px solid rgba(179, 38, 30, 0.24);
   border-radius: 8px;
-  background: rgba(243, 230, 232, 0.72);
+  background: rgba(234, 242, 255, 0.72);
   color: var(--text-brand-dark);
   font-size: 13px;
   line-height: 1.4;
@@ -388,13 +376,6 @@ function beginCheckout() {
   font-family: var(--font-display);
   font-size: 17px;
   font-weight: 700;
-}
-
-.item-image img {
-  width: 100%;
-  height: 100%;
-  padding: 4px;
-  object-fit: contain;
 }
 
 .item-copy {
@@ -688,7 +669,7 @@ function beginCheckout() {
   margin: 4px 26px 13px;
   padding: 18px;
   border-radius: 9px;
-  background: #fdf8f6;
+  background: var(--bone-4);
 }
 
 .shipping-progress__message {
@@ -720,7 +701,7 @@ function beginCheckout() {
   height: 7px;
   overflow: hidden;
   border-radius: 999px;
-  background: #e8e3e1;
+  background: var(--bone-3);
 }
 
 .shipping-progress__track span {
@@ -762,7 +743,7 @@ function beginCheckout() {
 }
 
 .drawer-item {
-  grid-template-columns: 52px minmax(0, 1fr) auto;
+  grid-template-columns: 72px minmax(0, 1fr) auto;
   grid-template-areas:
     'image copy pricing'
     'image quantity remove';
@@ -783,16 +764,10 @@ function beginCheckout() {
 
 .item-image {
   grid-area: image;
-  width: 52px;
-  height: 72px;
+  width: 72px;
+  height: 82px;
   border-radius: 4px;
   background: #faf8f7;
-}
-
-.item-image img {
-  height: 100%;
-  padding: 0;
-  object-fit: contain;
 }
 
 .item-copy {
@@ -862,7 +837,7 @@ function beginCheckout() {
 
 .item-actions button:hover,
 .item-actions button:last-of-type:hover {
-  background: #f7f2f0;
+  background: var(--bone-2);
   color: var(--wine);
 }
 
@@ -883,7 +858,7 @@ function beginCheckout() {
 }
 
 .remove-button:hover {
-  background: #f9eeee;
+  background: var(--wine-wash);
   color: var(--wine);
 }
 
@@ -949,12 +924,13 @@ function beginCheckout() {
 
 .checkout-action {
   margin-top: 4px;
-  background: var(--wine);
-  color: #fff;
+  background: var(--text-accent);
+  border-radius:8px;
+  color: var(--ink);
 }
 
 .checkout-action:hover {
-  background: var(--wine-2);
+  background: var(--accent-hover);
 }
 
 .view-cart-action {
@@ -998,13 +974,13 @@ function beginCheckout() {
   }
 
   .drawer-item {
-    grid-template-columns: 48px minmax(0, 1fr) auto;
+    grid-template-columns: 58px minmax(0, 1fr) auto;
     column-gap: 11px;
   }
 
   .item-image {
-    width: 48px;
-    height: 68px;
+    width: 58px;
+    height: 72px;
   }
 
   .drawer-footer {
@@ -1025,7 +1001,8 @@ function beginCheckout() {
   .checkout-action { min-height:48px }
 }
 @media(max-height:620px) and (max-width:900px){
-  .drawer .shipping-progress,.drawer-footer h3,.drawer-footer .summary-row:not(.total),.view-cart-action { display:none }
+  .drawer .shipping-progress { margin:0 14px 4px; padding:5px 8px; gap:4px }
+  .shipping-progress__values,.drawer-footer h3,.drawer-footer .summary-row:not(.total),.view-cart-action { display:none }
   .drawer-header,.drawer-footer { padding-block:6px }
 }
 

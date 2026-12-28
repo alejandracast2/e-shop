@@ -12,6 +12,7 @@ const router = createRouter({
     if (to.path !== from.path || to.query.category !== from.query.category) return { top: 0 }
   },
   routes: [
+    { path: '/ayuda', name: 'help', component: () => import('../views/Help.vue') },
     {
       path: "/",
       name: "home",

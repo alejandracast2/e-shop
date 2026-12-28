@@ -1,7 +1,15 @@
-export const formatCurrency = (amount) => `$${Number(amount || 0).toFixed(2)}`
+export const formatCurrency = (amount, currency = 'COP') => {
+  const code = currency || 'COP'
+  return new Intl.NumberFormat('es-CO', {
+    style: 'currency',
+    currency: code,
+    currencyDisplay: code === 'COP' ? 'symbol' : 'code',
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  }).format(Number(amount || 0))
+}
 
-export const formatAmountWithCurrency = (amount, currency = 'USD') =>
-  `${currency} ${Number(amount || 0).toFixed(2)}`
+export const formatAmountWithCurrency = formatCurrency
 
 export const formatDateTime = (value, locale = 'es-CO') => {
   if (!value) return '--'

@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsInt, IsOptional, IsString, IsUrl } from 'class-validator';
+import { IsInt, IsOptional, IsString, IsUrl, ValidateIf } from 'class-validator';
 
 const normalizeNullableString = ({ value }: { value: unknown }) => {
   if (typeof value !== 'string') return value;
@@ -26,6 +26,8 @@ export class CreateCategoryDto {
 
   @Transform(normalizeNullableString)
   @IsOptional()
+  @ValidateIf((_, value) => typeof value !== 'string' ||
+    !/^\/storefront\/banner-images\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value))
   @IsUrl({ require_protocol: true, require_tld: false })
   imageUrl?: string | null;
 

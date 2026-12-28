@@ -49,8 +49,8 @@ function initialsFor(name) {
     <div class="wrap">
       <div class="sec-head">
         <div class="left">
-          <div class="eye">Nuestras barras</div>
-          <h2 id="categories-title">Categorías <em>de la casa</em></h2>
+
+          <h2 id="categories-title">¿Qué vas a tomar?</h2>
         </div>
         <RouterLink class="catalog-link" to="/products">
           Ver catálogo
@@ -81,85 +81,28 @@ function initialsFor(name) {
 </template>
 
 <style scoped>
-.wrap {
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 0 28px;
-}
-
-.sec-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  margin-bottom: 36px;
-  gap: 24px;
-}
-
-.sec-head .left .eye {
-  font-size: 11px;
-  letter-spacing: .28em;
-  text-transform: uppercase;
-  color: var(--text-secondary);
-  margin-bottom: 14px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.sec-head .left .eye::before {
-  content: "";
-  width: 24px;
-  height: 1px;
-  background: var(--wine)
-}
-
-.sec-head .left h2 {
-  font-family: var(--font-display);
-  font-size: 42px;
-  line-height: 1;
-  letter-spacing: -.02em;
-  margin: 0;
-  font-weight: 700;
-}
-
-.sec-head .left h2 em {
-  color: var(--text-brand);
-  font-weight: 500;
-}
-
-.categories { padding:clamp(40px,4vw,64px) 0 42px }
-.cat-circles {
-  display:grid;
-  grid-template-columns:repeat(auto-fit,minmax(max(108px,12.6%),1fr));
-  align-items:start;
-  gap:26px 1%;
-}
-.cat-circle {
-  display:flex;
-  flex-direction:column;
-  align-items:center;
-  min-width:0;
-  padding:10px 0;
-  border-radius:16px;
-  overflow-wrap:anywhere;
-  text-align:center;
-}
-.cat-disc {
-  display:grid;
-  place-items:center;
-  position:relative;
-  background:var(--bone-2);
-  border:1px solid var(--line);
-  border-radius:50%;
-  margin:0 auto 15px;
-}
-.cat-disc img { width:100%; height:100%; object-fit:contain }
-.cname { font:600 16px var(--font-display) }
-.ccount { color:var(--text-secondary); margin-top:4px; font-size:12px }
-.bottle {
-  background-position:center;
-  background-repeat:no-repeat;
-  background-size:contain;
+.categories { max-width:1280px; margin:32px auto 0; padding-bottom:24px; border-bottom:1px solid var(--line) }
+.sec-head,.catalog-link { display:flex; align-items:center; justify-content:space-between; gap:8px }
+h2 { margin:0; font:800 clamp(22px,2.6vw,34px)/1.15 var(--font-display); color:var(--ink); letter-spacing:-.04em }
+.catalog-link { font-weight:700; font-size:14px; color:var(--wine); white-space:nowrap }
+.cat-circles { display:flex; gap:12px; overflow-x:auto; scroll-snap-type:x proximity; padding:18px 0 6px; scrollbar-width:thin }
+.cat-circle { flex:1 0 125px; scroll-snap-align:start; padding:0; color:var(--ink); font-weight:700; display:flex; flex-direction:column; align-items:center; gap:8px }
+.cat-disc { display:grid; place-items:center; width:100%; height:120px; position:relative; isolation:isolate }
+.cat-disc::after { content:''; position:absolute; inset:28% 0 0; background:#f2f5fa; border-radius:8px; z-index:-1 }
+.cat-circle:first-child .cat-disc::after { background:#fff1bc }
+.cat-circle:nth-child(2) .cat-disc::after { background:#dbeaff }
+.cat-circle:hover .cname,.catalog-link:hover { text-decoration:underline }
+.cat-circle:focus-visible { outline-offset:-2px }
+.cat-disc img,.bottle { display:block; width:95%; height:100%; position:absolute; object-fit:contain; background:center / contain no-repeat; mix-blend-mode:multiply }
+.initials { font:800 28px var(--font-display) }
+.ccount { font-size:12px; font-weight:500; color:var(--text-secondary) }
+@media(max-width:900px) {
+  .categories { margin:24px 5px 0; padding-bottom:12px }
+  .cat-circle { flex-basis:95px; font-size:13px }
+  .cat-circles { gap:8px; padding-top:12px }
+  .cat-disc { height:88px }
+  .catalog-link { font-size:12px }
+  .catalog-link svg,.ccount { display:none }
 }
 .ron { background-image:url('/categorias/ron.webp') }
 .whisky { background-image:url('/categorias/whisky.webp') }
@@ -172,74 +115,5 @@ function initialsFor(name) {
   background-size:125%;
   background-position:50% 40%;
   clip-path:polygon(49% 1.5%,53% 3%,56% 7%,56% 11%,53% 16%,55% 18%,55% 26%,71.5% 30%,72% 92%,71% 93.5%,28% 93.5%,27% 92%,27% 30%,43% 26%,43% 18%,45% 16%,42% 11%,42% 7%,45% 3%);
-}
-.catalog-link { display:none }
-.cat-circle:focus-visible,.catalog-link:focus-visible { outline:2px solid var(--wine); outline-offset:4px }
-@media (min-width:901px) {
-  .wrap { padding-inline:0 }
-  .sec-head { align-items:center; gap:28px; margin-bottom:32px }
-  .sec-head::after { content:""; flex:1; height:1px; background:linear-gradient(90deg,var(--line),transparent) }
-  .sec-head .left .eye { color:var(--wine-2); font-weight:800; margin-bottom:10px; letter-spacing:.2em }
-  .sec-head .left h2 { font-size:clamp(35px,3.5vw,46px); letter-spacing:-.04em; line-height:1.14 }
-  .catalog-link {
-    order:1;
-    display:inline-flex;
-    align-items:center;
-    gap:12px;
-    padding:12px 18px;
-    border-radius:30px;
-    border:1px solid var(--line);
-    font-size:14px;
-    font-weight:700;
-    color:var(--wine-2);
-  }
-  .catalog-link:hover { background:var(--wine-2); color:white }
-  .cat-disc {
-    width:min(88%,146px);
-    aspect-ratio:1;
-    background:radial-gradient(circle at 50% 35%,#fffdf9,#f4e7d9 85%);
-    border-color:#e9d7c5;
-    box-shadow:inset 0 0 0 4px #fffaf7,0 7px 14px -11px #4a0d1640;
-  }
-  .cat-disc img,.bottle {
-    position:absolute;
-    display:block;
-    width:94%;
-    height:94%;
-    bottom:10%;
-    left:3%;
-    mix-blend-mode:multiply;
-  }
-  .initials { color:var(--wine-2); font:italic 600 32px var(--font-display) }
-  .cname { font-size:clamp(16px,1.5vw,21px); font-weight:700; line-height:1.35 }
-  .cat-circle:is(:hover,:focus-visible,.active) .cat-disc {
-    border-color:#c39277;
-    box-shadow:inset 0 0 0 4px #fffaf7,0 12px 24px -14px #4a0d1660;
-  }
-  .cat-circle:is(:hover,:focus-visible,.active) .cname { color:var(--wine-2) }
-}
-@media(min-width:901px) and (prefers-reduced-motion:no-preference) {
-  .cat-disc,.bottle,.cat-disc img,.cname,.catalog-link { transition:all .22s ease }
-  .cat-circle:is(:hover,:focus-visible) .cat-disc { transform:translateY(-4px) }
-  .cat-circle:is(:hover,:focus-visible) :is(img,.bottle) { transform:scale(1.055) }
-}
-@media(max-width:900px){
-  .cat-circle:hover { background:var(--bone-2) }
-  .cat-circle.active .cat-disc { border-color:var(--wine); background:var(--wine-wash); box-shadow:0 0 0 4px var(--bone),0 0 0 5px var(--wine) }
-  .cat-disc { overflow:hidden }
-  .cat-disc::before { content:""; position:absolute; inset:0; background:repeating-linear-gradient(45deg,rgba(18,16,15,.03) 0 6px, transparent 6px 12px) }
-  .categories { padding:24px 0 10px }
-  .wrap { padding:0 6px }
-  .sec-head { margin:0 0 12px }
-  .sec-head .left h2 { font-size:clamp(25px,6.7vw,34px) }
-  .sec-head .left .eye { margin-bottom:7px; font-size:10px }
-  .cat-circles { display:flex; align-items:start; overflow-x:auto; scroll-snap-type:x proximity; scrollbar-width:thin; gap:5px }
-  .cat-circle { flex:0 0 94px; padding:8px 4px; scroll-snap-align:start; overflow-wrap:anywhere }
-  .cat-circle .cname { font:700 13px var(--font-sans) }
-  .cat-disc { width:74px; height:74px; margin-bottom:9px }
-  .cat-disc img { width:100%; object-fit:contain }
-  .bottle { width:86%; height:86%; mix-blend-mode:multiply }
-  .initials { font:italic 700 24px var(--font-display); color:var(--wine-2) }
-  .ccount { display:none }
 }
 </style>

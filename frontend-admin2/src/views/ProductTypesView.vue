@@ -101,7 +101,7 @@ const selectedCount = computed(() => selectedAttributes.value.length)
 <template>
   <PageHeader
     title="Tipos de producto"
-    description="Agrupa atributos en sets reutilizables para formularios y catalogo."
+    description="Elige qué características comparten los productos de cada tipo."
   >
     <template #actions>
       <span class="pill">{{ selectedCount }} atributos elegidos</span>

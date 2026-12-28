@@ -24,7 +24,9 @@ const authStore = useStorefrontAuthStore()
 
 const { rootCategories, loading, error } = storeToRefs(categoriesStore)
 const { activeCategoryId, searchQuery } = storeToRefs(catalogStore)
-const { cartCount } = storeToRefs(cartStore)
+const { cartCount, total } = storeToRefs(cartStore)
+const peso = new Intl.NumberFormat('es-CO', {style:'currency', currency:'COP', maximumFractionDigits:0})
+const cartTotal = computed(() => peso.format(total.value))
 const { favoriteCount } = storeToRefs(favoritesStore)
 
 const previewCategoryId = ref('')
@@ -144,10 +146,10 @@ function closeAccountMenuOnOutsideClick(event) {
       <router-link :to="{
         name: 'home'
       }" class="brand">
-        <span class="brand-mark">LC</span>
+        <img class="brand-mark" src="/cantina.svg?v=2" alt="">
         <span class="brand-text">
           <div class="name">La <em>Cantina</em></div>
-          <div class="sub">Vinos · Licores · Añejos</div>
+          <div class="sub">Cerveza y aguardiente</div>
         </span>
       </router-link>
       <div class="search">
@@ -169,12 +171,6 @@ function closeAccountMenuOnOutsideClick(event) {
             <b v-else>Bogotá D.C.</b>
           </div>
         </div>
-        <button class="icon-btn" title="Notificaciones">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8z" />
-            <path d="M10 21a2 2 0 0 0 4 0" />
-          </svg>
-        </button>
         <router-link class="icon-btn" title="Favoritos" :to="{ name: 'favorites' }">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path
@@ -253,7 +249,7 @@ function closeAccountMenuOnOutsideClick(event) {
             <div class="account-menu__section">
               <a class="account-menu__item" role="menuitem" :href="whatsapp" target="_blank" rel="noopener" @click="accountMenuOpen = false">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M9.5 9a2.5 2.5 0 1 1 4.2 1.82c-.96.87-1.7 1.38-1.7 2.68" /><path d="M12 17h.01" /></svg>
-                <span>Ayuda y soporte</span>
+                <span>Soporte por WhatsApp</span>
                 <svg class="account-menu__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
               </a>
             </div>
@@ -266,13 +262,14 @@ function closeAccountMenuOnOutsideClick(event) {
             </button>
           </div>
         </div>
-        <button class="icon-btn" :aria-label="'Carrito, ' + cartCount + ' productos'" title="Canasta" @click="uiStore.openCart"
-          style="background:var(--wine);color:var(--text-on-dark)">
+        <button class="icon-btn basket" :aria-label="'Carrito, ' + cartCount + ' productos, total ' + cartTotal" title="Canasta" @click="uiStore.openCart"
+          style="background:var(--text-accent);color:var(--ink)">
           <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
             <path fill-rule="evenodd" clip-rule="evenodd"
               d="M2 1C1.44772 1 1 1.44772 1 2C1 2.55228 1.44772 3 2 3H3.21922L6.78345 17.2569C5.73276 17.7236 5 18.7762 5 20C5 21.6569 6.34315 23 8 23C9.65685 23 11 21.6569 11 20C11 19.6494 10.9398 19.3128 10.8293 19H15.1707C15.0602 19.3128 15 19.6494 15 20C15 21.6569 16.3431 23 18 23C19.6569 23 21 21.6569 21 20C21 18.3431 19.6569 17 18 17H8.78078L8.28078 15H18C20.0642 15 21.3019 13.6959 21.9887 12.2559C22.6599 10.8487 22.8935 9.16692 22.975 7.94368C23.0884 6.24014 21.6803 5 20.1211 5H5.78078L5.15951 2.51493C4.93692 1.62459 4.13696 1 3.21922 1H2ZM18 13H7.78078L6.28078 7H20.1211C20.6742 7 21.0063 7.40675 20.9794 7.81078C20.9034 8.9522 20.6906 10.3318 20.1836 11.3949C19.6922 12.4251 19.0201 13 18 13ZM18 20.9938C17.4511 20.9938 17.0062 20.5489 17.0062 20C17.0062 19.4511 17.4511 19.0062 18 19.0062C18.5489 19.0062 18.9938 19.4511 18.9938 20C18.9938 20.5489 18.5489 20.9938 18 20.9938ZM7.00617 20C7.00617 20.5489 7.45112 20.9938 8 20.9938C8.54888 20.9938 8.99383 20.5489 8.99383 20C8.99383 19.4511 8.54888 19.0062 8 19.0062C7.45112 19.0062 7.00617 19.4511 7.00617 20Z"
               fill="currentColor" />
           </svg>
+          <strong class="basket-total">{{ cartTotal }}</strong>
           <span class="badge" v-if="cartCount" style="top: -5px;right: -1px;" >{{ cartCount }}</span>
         </button>
       </div>
@@ -281,7 +278,7 @@ function closeAccountMenuOnOutsideClick(event) {
     <nav class="category-nav" aria-label="Categorias" @mouseleave="clearCategoryPreview">
       <div class="category-shell">
         <button class="category-link" :class="{ active: !activeCategoryId }" type="button" @click="selectCategory('')">
-          Toda la bodega
+          Todo el catálogo
         </button>
 
         <template v-if="!loading && !error">
@@ -353,13 +350,14 @@ function closeAccountMenuOnOutsideClick(event) {
 
 /* ---------- Header ---------- */
 .wrap {
-  max-width: 1200px;
+  max-width: 1320px;
   margin: 0 auto;
   padding: 0 28px
 }
 
 header.site {
-  background: var(--bone);
+  background: var(--wine);
+  color: white;
   border-bottom: 1px solid var(--line);
   position: sticky;
   top: 0;
@@ -371,7 +369,7 @@ header.site {
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 36px;
-  padding: 22px 0 18px;
+  padding: 16px 20px;
 }
 
 .brand {
@@ -380,20 +378,7 @@ header.site {
   gap: 14px;
 }
 
-.brand-mark {
-  width: 46px;
-  height: 46px;
-  border-radius: 50%;
-  background: var(--wine);
-  display: grid;
-  place-items: center;
-  color: var(--text-on-dark);
-  font-family: var(--font-display);
-  font-style: italic;
-  font-weight: 700;
-  font-size: 24px;
-  box-shadow: inset 0 0 0 2px var(--wine-3), 0 0 0 3px var(--bone), 0 0 0 4px var(--wine);
-}
+.brand-mark { width:48px; height:48px }
 
 .brand-text {
   line-height: 1
@@ -408,7 +393,7 @@ header.site {
 
 .brand-text .name em {
   color: var(--text-brand);
-  font-style: italic;
+  font-style: normal;
   font-weight: 500
 }
 
@@ -822,7 +807,7 @@ header.site {
   padding: 12px 18px;
   border: 0;
   border-radius: 999px;
-  background: #12100f;
+  background: var(--ink);
   color: var(--text-on-dark);
   font-size: 12px;
   font-weight: 700;
@@ -849,7 +834,7 @@ header.site {
 }
 
 .category-nav {
-  background: #12100f;
+  background: var(--ink);
   color: var(--text-on-dark);
   border-bottom: 1px solid rgba(250, 247, 242, 0.08);
 }
@@ -873,11 +858,11 @@ header.site {
   white-space: nowrap;
   border: 0;
   background: transparent;
-  color: rgba(246, 240, 230, .72);
+  color: #e3edff;
   font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
+  letter-spacing: .01em;
+  font-size: 14px;
 }
 
 .category-link.active,
@@ -894,7 +879,7 @@ header.site {
   bottom: 10px;
   height: 2px;
   border-radius: 999px;
-  background: var(--wine);
+  background: var(--text-accent);
 }
 
 .nav-status {
@@ -904,7 +889,7 @@ header.site {
 }
 
 .nav-status--error {
-  color: var(-soft);
+  color: var(--soft);
 }
 
 .submenu-panel {
@@ -940,7 +925,7 @@ header.site {
 
 .submenu-copy p {
   margin: 0;
-  color: rgba(246, 240, 230, .72);
+  color: #e3edff;
   line-height: 1.6;
 }
 
@@ -992,12 +977,36 @@ header.site {
   .brand { justify-self:center; gap:10px }
   .brand-mark { width:30px; height:30px; font-size:17px }
   .brand-text .name { font-size:clamp(20px,5vw,25px); white-space:nowrap }
-  .brand-text .sub,.category-nav,.locator,.htools > a,.htools > button[title="Notificaciones"] { display:none }
+  .brand-text .sub,.category-nav,.locator,.htools > a { display:none }
   .htools { gap:4px; grid-column:3; grid-row:1 }
   .search { grid-column:1/-1; max-width:none; grid-row:2 }
   .search input { padding-block:10px; font-size:16px; min-height:44px }
   .account-menu { display:none }
   .account-menu::before { display:none }
 }
-@media(max-width:360px){ .brand-mark { display:none } }
+@media(max-width:360px){ .brand-mark { width:25px; height:25px } .brand-text .name { font-size:17px } }
+
+.basket { display:flex; align-items:center; gap:9px; width:auto; padding:0 15px; border-radius:8px; white-space:nowrap }
+.basket-total { font-size:14px; font-variant-numeric:tabular-nums }
+@media(min-width:901px) {
+  .hrow { gap:20px; padding-block:13px }
+  .category-link { padding-block:14px }
+  .category-link.active::after { bottom:3px; height:3px }
+}
+@media(max-width:900px) {
+  .basket { width:42px; padding:0; justify-content:center }
+  .basket-total { display:none }
+  .brand { gap:6px }
+}
+.brand-text .name, .brand-text .name em { color:white; font-weight:900; letter-spacing:-.045em }
+.brand-text .sub { margin-top:5px; color:white; letter-spacing:.09em; font-weight:600 }
+.search input { background:white; color:var(--text-primary); border-radius:9px }
+.search input:focus { box-shadow:0 0 0 3px var(--text-accent) }
+.locator { border:0; padding-inline:6px }
+.locator .lbl,.locator b,.icon-btn { color:white; border:none }
+.icon-btn:hover,.account-trigger--active { background:var(--ink) }
+.icon-btn .badge { background:var(--text-accent); color:var(--ink); border-color:var(--wine); font-weight:800 }
+.category-shell,.submenu-inner { max-width:1320px; margin:auto }
+.site :focus-visible { outline-color:var(--text-accent) }
+
 </style>
