@@ -1,3 +1,5 @@
+import { pickupSlots } from '../tenancy/pickup';
+import { TenancyService } from '../tenancy/tenancy.service';
 import { validateDelivery } from '../customers/dto/address.dto';
 import { BadRequestException, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -23,13 +25,30 @@ export class CheckoutService {
     private readonly ordersService: OrdersService,
     private readonly paymentsService: PaymentsService,
     private readonly inventoryService: InventoryService,
+    private readonly tenancy: TenancyService,
     private readonly requestContext: RequestContextService,
   ) {}
 
   async confirmCheckout(dto: CheckoutConfirmDto) {
     const context = this.getContext();
     const address = dto.shippingAddress;
-    validateDelivery(address, this.requestContext.storeSlug);
+    const pickup = dto.deliveryMethod === 'pickup'
+      ? await this.tenancy.getPickup(context.storeId, this.requestContext.storeSlug)
+      : null;
+    let pickupUntil: string | undefined;
+    if (pickup) {
+      if (!pickup.enabled || pickup.address !== dto.pickupAddress) {
+        throw new BadRequestException('La recogida cambió. Vuelve a Datos de entrega para revisarla.');
+      }
+      pickupUntil = pickupSlots(pickup, dto.pickupAt?.slice(0, 10) ?? '')
+        .find(slot => slot.start === dto.pickupAt)?.end;
+      if (!pickupUntil) {
+        throw new BadRequestException('Vuelve a Datos de entrega y elige una fecha y hora de recogida disponibles.');
+      }
+    } else {
+      if (!address) throw new BadRequestException('Indica la dirección de entrega.');
+      validateDelivery(address, this.requestContext.storeSlug);
+    }
     if (this.requestContext.storeSlug !== 'la-cantina' && dto.billingAddress && dto.billingAddress.zip == null) {
       throw new BadRequestException('El código postal es obligatorio.');
     }
@@ -56,20 +75,23 @@ export class CheckoutService {
       );
     }
 
-    const method = await this.paymentsService.requireMethod(dto.paymentMethod ?? 'bank_transfer');
+    const method = await this.paymentsService.requireMethod(dto.paymentMethod);
 
-    if (this.requestContext.storeSlug !== 'la-cantina') {
+    if (address && this.requestContext.storeSlug !== 'la-cantina') {
       await this.customersService.addAddress(customer.id, {
-        address1: dto.shippingAddress.address1,
-        address2: dto.shippingAddress.address2,
-        city: dto.shippingAddress.city,
-        state: dto.shippingAddress.state,
+        address1: address.address1,
+        address2: address.address2,
+        city: address.city,
+        state: address.state,
         zip: address.zip ?? '',
-        country: dto.shippingAddress.country,
+        country: address.country,
       });
     }
 
-    const shippingAddress: Record<string, unknown> = { ...dto.shippingAddress };
+    const shippingAddress: Record<string, unknown> = pickup
+      ? { deliveryMethod: 'pickup', pickupAt: dto.pickupAt, pickupUntil, address1: pickup.address, hours: pickup.hours,
+          recipient: customer.fullName, phone: customer.phone }
+      : { ...address, deliveryMethod: 'delivery' };
     const billingAddress: Record<string, unknown> | null = dto.billingAddress
       ? { ...dto.billingAddress }
       : null;
@@ -118,7 +140,7 @@ export class CheckoutService {
         discounts: order.discountAmount,
         total: order.totalAmount,
       },
-      paymentMethod: dto.paymentMethod ?? 'bank_transfer',
+      paymentMethod: method.type,
     });
     await this.checkoutRepository.save(checkout);
 

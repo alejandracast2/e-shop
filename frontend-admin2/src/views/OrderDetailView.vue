@@ -4,7 +4,7 @@ import { useRoute } from 'vue-router'
 import PageHeader from '@/components/PageHeader.vue'
 import { useAdminStore } from '@/stores/admin'
 import { useAuthStore } from '@/stores/auth'
-import { formatCurrency } from '@/utils/formatters'
+import { formatCurrency, formatPickup } from '@/utils/formatters'
 import { toErrorMessage } from '@/lib/api'
 
 const route = useRoute()
@@ -16,6 +16,8 @@ const saving = ref(false)
 const errorMessage = ref('')
 const successMessage = ref('')
 const order = ref(null)
+const shipping = computed(() => order.value?.addresses?.find(a => a.type === 'shipping')?.addressJson)
+const pickup = computed(() => shipping.value?.deliveryMethod === 'pickup')
 
 const form = reactive({
   status: 'pending_payment',
@@ -99,6 +101,12 @@ const updateOrder = async () => {
   </section>
 
   <template v-else-if="order">
+    <section v-if="shipping" class="panel">
+      <h2>{{ pickup ? 'Recogida en tienda' : 'Domicilio' }}</h2>
+      <p v-if="pickup && shipping.pickupAt"><strong>{{ formatPickup(shipping) }}</strong> (hora de Colombia)</p>
+      <p>{{ [shipping.address1, shipping.address2, shipping.neighborhood, shipping.city].filter(Boolean).join(', ') }}</p>
+      <p>{{ [shipping.recipient, shipping.phone].filter(Boolean).join(' · ') }}</p>
+    </section>
     <section class="grid-3 fade-in">
       <article class="panel">
         <h2>Estado</h2>
@@ -131,8 +139,8 @@ const updateOrder = async () => {
           <select v-model="form.fulfillmentStatus" :disabled="!canUpdate">
             <option value="unfulfilled">Sin preparar</option>
             <option value="partial">Parcial</option>
-            <option value="fulfilled">Completado</option>
-            <option value="shipped">Enviado</option>
+            <option value="fulfilled">{{ pickup ? 'Listo para recoger' : 'Completado' }}</option>
+            <option v-if="!pickup" value="shipped">Enviado</option>
             <option value="delivered">Entregado</option>
           </select>
         </label>

@@ -51,16 +51,16 @@ export class PaymentsService {
   }
 
   async listActiveMethods() {
-    const context = this.getContext();
-    return this.paymentMethodRepository.find({
-      where: { tenantId: context.tenantId, storeId: context.storeId, isActive: true },
+    const methods = await this.paymentMethodRepository.find({
+      where: { ...this.getContext(), isActive: true },
     });
+    if (this.requestContext.storeSlug !== 'la-cantina') return methods;
+    return methods.filter(({ type }) => type !== 'bank_transfer' && type !== 'cash');
   }
 
-  async requireMethod(type: string) {
-    const method = await this.paymentMethodRepository.findOneBy({
-      ...this.getContext(), type, isActive: true,
-    });
+  async requireMethod(type?: string) {
+    const requested = type ?? (this.requestContext.storeSlug === 'la-cantina' ? 'nequi' : 'bank_transfer');
+    const method = (await this.listActiveMethods()).find(item => item.type === requested);
     if (!method) {
       throw new BadRequestException('El método de pago ya no está disponible.');
     }

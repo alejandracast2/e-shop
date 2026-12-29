@@ -111,7 +111,8 @@
 
           <label class="full">
             Metodo de pago
-            <select v-model="form.paymentMethod">
+            <select v-model="form.paymentMethod" required>
+              <option v-if="!availableMethods.length" value="" disabled>Sin métodos disponibles</option>
               <option
                 v-for="method in availableMethods"
                 :key="method.id"
@@ -122,7 +123,7 @@
             </select>
           </label>
 
-          <button class="btn btn-primary" type="submit" :disabled="isSubmitting">
+          <button class="btn btn-primary" type="submit" :disabled="isSubmitting || !form.paymentMethod">
             {{ isSubmitting ? 'Enviando...' : 'Confirmar pedido' }}
           </button>
           <p v-if="submitError" class="error">{{ submitError }}</p>
@@ -171,7 +172,7 @@ const form = reactive({
   zip: '',
   country: '',
   notes: '',
-  paymentMethod: 'bank_transfer',
+  paymentMethod: '',
 });
 
 const bankInfo = computed(() => {
@@ -179,16 +180,11 @@ const bankInfo = computed(() => {
   return configJson && typeof configJson === 'object' ? configJson : null;
 });
 
-const paymentMethods = computed(() => paymentMethodData.value ?? []);
-const availableMethods = computed(() =>
-  paymentMethods.value.length
-    ? paymentMethods.value
-    : [{ id: 'bank_transfer', type: 'bank_transfer' }],
-);
+const availableMethods = computed(() => paymentMethodData.value ?? []);
 
 watchEffect(() => {
-  if (!form.paymentMethod) {
-    form.paymentMethod = availableMethods.value[0].type;
+  if (!availableMethods.value.some(method => method.type === form.paymentMethod)) {
+    form.paymentMethod = availableMethods.value[0]?.type ?? '';
   }
 });
 

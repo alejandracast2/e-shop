@@ -4,7 +4,7 @@
       <section class="footer-brand">
         <p class="eyebrow">La Cantina</p>
         <h2>Cerveza y aguardiente</h2>
-        <p>Pide a domicilio en Bucaramanga y Floridablanca.</p>
+        <p>Pide a domicilio en Bucaramanga y Floridablanca.<br />Local en Calle 5 #12-01, Altamira, Floridablanca.</p>
       </section>
       <section>
         <h3>Tienda</h3>
@@ -23,7 +23,7 @@
       </section>
     </div>
     <div class="footer-bottom">
-      <span>La Cantina · <a href="/categorias/creditos.html" target="_blank" rel="noopener">Créditos de imágenes</a></span>
+      <span>Licorera La Cantina OC · NIT 13957704</span>
       <span>Venta exclusiva para mayores de edad · Consume con moderación</span>
     </div>
   </footer>

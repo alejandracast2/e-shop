@@ -7,7 +7,10 @@ import DeliveryFields from './DeliveryFields.vue'
 import { changeAddress } from '../../lib/addresses'
 import { defaultAddress, deliveryChange, deliveryFields } from '../../lib/checkoutDelivery'
 import ProductPhoto from './ProductPhoto.vue'
-import { storefrontEnvironment } from '../../lib/storefrontApi'
+import PickupPicker from './PickupPicker.vue'
+import { pickupDay } from '../../lib/pickup'
+import PickupInfo from './PickupInfo.vue'
+import { storefrontEnvironment, storefrontRequest } from '../../lib/storefrontApi'
 import { useStorefrontAuthStore } from '../../stores/storefrontAuth'
 import { useStorefrontCartStore } from '../../stores/storefrontCart'
 import { useStorefrontCheckoutStore } from '../../stores/storefrontCheckout'
@@ -21,7 +24,7 @@ const paymentsStore = useStorefrontPaymentsStore()
 const uiStore = useStorefrontUiStore()
 
 const { checkoutModalOpen } = storeToRefs(uiStore)
-const { cart, cartItems, subtotal, shipping, total } = storeToRefs(cartStore)
+const { cart, cartItems, subtotal, shipping: deliveryFee } = storeToRefs(cartStore)
 const { checkoutResult, loading: checkoutLoading, error: checkoutError } = storeToRefs(checkoutStore)
 const { paymentMethods, loadingMethods } = storeToRefs(paymentsStore)
 
@@ -56,6 +59,80 @@ const personalForm = reactive({
   birthDate: '',
 })
 const isLaCantina = storefrontEnvironment.storeSlug === 'la-cantina'
+const pickup = ref(null)
+const pickupError = ref(false)
+const pickupLoading = ref(false)
+const deliveryMethod = ref('delivery')
+const collecting = computed(() => deliveryMethod.value === 'pickup' && pickup.value?.enabled)
+const pickupDate = ref(pickupDay())
+const pickupAt = ref('')
+const slots = ref([])
+const selectedSlot = computed(() => slots.value.find(slot => slot.start === pickupAt.value))
+const pickupSummary = computed(() => ({
+  ...pickup.value, pickupAt: pickupAt.value, pickupUntil: selectedSlot.value?.end,
+}))
+const slotsLoading = ref(false)
+const slotsError = ref('')
+const expiredSlot = ref(false)
+let slotsRequest = 0
+
+async function loadSlots() {
+  const id = ++slotsRequest
+  if (step.value === 3) return
+  slots.value = []
+  slotsError.value = ''
+  slotsLoading.value = false
+  if (!collecting.value || !pickupDate.value || pickupLoading.value || step.value !== 2) return
+  slotsLoading.value = true
+  try {
+    const options = await storefrontRequest('/storefront/pickup/slots', {
+      query: { date: pickupDate.value },
+    })
+    if (id !== slotsRequest) return
+    slots.value = options
+    if (!selectedSlot.value) pickupAt.value = ''
+  } catch {
+    if (id !== slotsRequest) return
+    pickupAt.value = ''
+    slotsError.value = 'No pudimos consultar las horas disponibles.'
+  } finally {
+    if (id === slotsRequest) slotsLoading.value = false
+  }
+}
+
+watch(pickupDate, () => {
+  pickupAt.value = ''
+  expiredSlot.value = false
+})
+watch(pickupAt, value => {
+  if (value) expiredSlot.value = false
+})
+watch([pickupDate, collecting, pickupLoading, step], loadSlots)
+
+const shipping = computed(() => collecting.value ? 0 : deliveryFee.value)
+const total = computed(() => subtotal.value + shipping.value)
+let pickupRequest = 0
+
+async function loadPickup() {
+  if (!isLaCantina) return
+  const id = ++pickupRequest
+  pickupLoading.value = true
+  pickupError.value = false
+  try {
+    const data = await storefrontRequest('/storefront/pickup')
+    if (id !== pickupRequest) return
+    pickup.value = data
+    if (!data.enabled) deliveryMethod.value = 'delivery'
+  } catch {
+    if (id !== pickupRequest) return
+    pickup.value = null
+    deliveryMethod.value = 'delivery'
+    pickupError.value = true
+  } finally {
+    if (id === pickupRequest) pickupLoading.value = false
+  }
+}
+
 const addresses = computed(() => authStore.customerProfile?.addresses || [])
 const selection = ref('')
 const rememberDelivery = ref(true)
@@ -104,6 +181,11 @@ watch(checkoutModalOpen, async (isOpen) => {
   checkoutStore.resetCheckout()
   step.value = 1
   initialDelivery = null
+  deliveryMethod.value = 'delivery'
+  pickup.value = null
+  pickupDate.value = pickupDay()
+  pickupAt.value = ''
+  void loadPickup()
 
   loadingProfile.value = true
   Object.assign(personalForm, billingFields())
@@ -180,7 +262,18 @@ async function continueFromPersonalData() {
 }
 
 async function continueFromDelivery() {
-  if (saving.value) return
+  if (saving.value || pickupLoading.value) return
+  if (collecting.value) {
+    if (!selectedSlot.value) return
+    if (Date.parse(pickupAt.value) <= Date.now()) {
+      pickupAt.value = ''
+      expiredSlot.value = true
+      await loadSlots()
+      return
+    }
+    step.value = 3
+    return
+  }
   if (isLaCantina) {
     saving.value = true
     deliveryError.value = ''
@@ -210,8 +303,9 @@ async function confirmOrder() {
 
   const response = await checkoutStore.confirmCheckout({
     cartId: cart.value.id,
-    shippingAddress: { ...deliveryForm.value },
-    billingAddress: { ...deliveryForm.value },
+    ...(collecting.value
+      ? { deliveryMethod: 'pickup', pickupAddress: pickup.value.address, pickupAt: pickupAt.value }
+      : { shippingAddress: { ...deliveryForm.value }, billingAddress: { ...deliveryForm.value } }),
     paymentMethod: paymentMethod.value,
   })
   if (!response) return
@@ -228,6 +322,7 @@ async function confirmOrder() {
       <div v-if="completedOrder" class="checkout-success">
         <span class="success-mark">✓</span>
         <h2>Pedido #{{ completedOrder.orderNumber }} creado</h2>
+        <PickupInfo v-if="collecting" :pickup="pickupSummary" />
         <template v-if="nequi">
           <strong class="pending">Pago pendiente de validación</strong>
           <div class="nequi-info">
@@ -238,7 +333,7 @@ async function confirmOrder() {
           </div>
           <p>Envía el comprobante de pago al WhatsApp <strong>{{ nequi.whatsappNumber }}</strong>
             con el número de pedido <strong>#{{ completedOrder.orderNumber }}</strong>.
-            Cuando confirmemos el pago, enviaremos tus productos.</p>
+            {{ collecting ? 'Consulta el estado de la recogida en Mis pedidos.' : 'Cuando confirmemos el pago, enviaremos tus productos.' }}</p>
           <a class="whatsapp" :href="whatsappUrl" target="_blank" rel="noopener noreferrer">Abrir WhatsApp</a>
           <small>El mensaje incluye tu pedido y el total. Adjunta el comprobante antes de enviarlo.</small>
         </template>
@@ -290,7 +385,42 @@ async function confirmOrder() {
 
             <form v-else-if="step === 2" class="checkout-card" @submit.prevent="continueFromDelivery">
               <h2>Datos de entrega</h2>
-              <fieldset v-if="isLaCantina" class="delivery-options" :disabled="saving">
+              <p v-if="pickupLoading" role="status">Consultando opciones de entrega…</p>
+              <p v-else-if="pickupError" role="alert">No pudimos consultar la recogida.
+                <button type="button" class="back-link" @click="loadPickup">Reintentar</button>
+              </p>
+              <fieldset v-else-if="pickup?.enabled" class="methods" :disabled="saving" aria-label="Método de entrega">
+                <label><input v-model="deliveryMethod" type="radio" value="delivery" name="delivery">
+                  <span>A domicilio<small>{{ deliveryFee ? formatCurrency(deliveryFee) : 'Gratis' }}</small></span>
+                </label>
+                <label><input v-model="deliveryMethod" type="radio" value="pickup" name="delivery">
+                  <span>Recoger en tienda<small>Gratis</small></span>
+                </label>
+              </fieldset>
+              <template v-if="collecting">
+                <div class="pickup-location">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/>
+                    <circle cx="12" cy="10" r="3"/>
+                  </svg>
+                  <strong>{{ pickup.address }}</strong>
+                  <small>Hora de Colombia</small>
+                </div>
+                <PickupPicker v-model:date="pickupDate" v-model:selected="pickupAt"
+                  :slots="slots" :loading="slotsLoading || pickupLoading" />
+                <p v-if="expiredSlot && slots.length" role="alert">La hora elegida ya pasó. Selecciona otra hora.</p>
+                <p v-if="slotsError" role="alert">{{ slotsError }}
+                  <button class="back-link" type="button" @click="loadSlots">Reintentar</button>
+                </p>
+                <p v-else-if="pickupDate && !pickupLoading && !slotsLoading && !slots.length" role="status">
+                  No hay horarios disponibles para esta fecha. Elige otro día.
+                </p>
+                <details class="pickup-details">
+                  <summary>Ver horario de la tienda</summary>
+                  <PickupInfo :pickup="pickup" />
+                </details>
+              </template>
+              <fieldset v-else-if="isLaCantina" class="delivery-options" :disabled="saving">
                 <label v-if="addresses.length" class="payment-select">Dirección de entrega
                   <select :value="selection" @change="selectAddress($event.target.value)">
                     <option v-for="row in addresses" :key="row.id" :value="row.id">
@@ -330,18 +460,20 @@ async function confirmOrder() {
               </div>
               <div class="checkout-actions">
                 <button class="secondary-button" type="button" :disabled="saving" @click="step = 1">Atrás</button>
-                <button class="primary-button" type="submit" :disabled="saving">{{ saving ? 'Guardando…' : 'Continuar al pago' }}</button>
+                <button class="primary-button" type="submit" :disabled="saving || pickupLoading || (collecting && !selectedSlot)">{{ saving ? 'Guardando…' : 'Continuar al pago' }}</button>
               </div>
             </form>
 
             <section v-else class="checkout-card">
               <h2>Pago</h2>
-              <p v-if="isLaCantina"><strong>Entrega para {{ deliveryForm.recipient }}</strong><br />
+              <PickupInfo v-if="collecting" :pickup="pickupSummary" />
+              <p v-else-if="isLaCantina"><strong>Entrega para {{ deliveryForm.recipient }}</strong><br />
                 {{ [deliveryForm.address1, deliveryForm.address2, deliveryForm.neighborhood, deliveryForm.city].filter(Boolean).join(', ') }}
               </p>
-              <p>Selecciona cómo deseas pagar. El pedido se crea al confirmar.</p>
+              <p v-if="paymentMethods.length">El pedido se crea al confirmar.</p>
               <label class="payment-select">Método de pago
-                <select v-model="paymentMethod" :disabled="loadingMethods || checkoutLoading">
+                <strong v-if="paymentMethods.length === 1 && !loadingMethods">{{ methodNames[paymentMethod] || paymentMethod }}</strong>
+                <select v-else v-model="paymentMethod" :disabled="loadingMethods || checkoutLoading">
                   <option v-for="method in paymentMethods" :key="method.id" :value="method.type">
                     {{ methodNames[method.type] || method.type.replaceAll('_', ' ') }}
                   </option>
@@ -353,12 +485,12 @@ async function confirmOrder() {
                 <strong class="nequi-phone">{{ nequi.nequiNumber }}</strong>
               <button type="button" class="copy-number" @click="copyNequi">Copiar número</button>
               <small v-if="copyStatus" role="status">{{ copyStatus }}</small>
-                <p>Confirma el pedido antes de transferir. Después, envía el comprobante y el número de pedido al WhatsApp <strong>{{ nequi.whatsappNumber }}</strong> para que validemos el pago y enviemos tus productos.</p>
+                <p>Confirma el pedido antes de transferir. Después, envía el comprobante y el número de pedido al WhatsApp <strong>{{ nequi.whatsappNumber }}</strong> para que validemos el pago.</p>
               </div>
               <p v-if="paymentsStore.methodsError" class="form-error">{{ paymentsStore.methodsError }}</p>
               <p v-if="checkoutError" class="form-error">{{ checkoutError }}</p>
               <div class="checkout-actions">
-                <button class="secondary-button" type="button"  :disabled="checkoutLoading" @click="step = 2">Atrás</button>
+                <button class="secondary-button" type="button"  :disabled="checkoutLoading" @click="step = 2; loadPickup()">Atrás</button>
                 <button class="primary-button" :disabled="checkoutLoading || loadingMethods || !paymentMethod" type="button" @click="confirmOrder">
                   {{ checkoutLoading ? 'Creando pedido…' : 'Confirmar pedido' }}
                 </button>
@@ -381,7 +513,7 @@ async function confirmOrder() {
               </article>
             </div>
             <div class="summary-line"><span>Subtotal</span><strong>{{ formatCurrency(subtotal) }}</strong></div>
-            <div class="summary-line"><span>Gastos de envío</span><strong>{{ shipping ? formatCurrency(shipping) : 'Gratis' }}</strong></div>
+            <div class="summary-line"><span>{{ collecting ? 'Recogida en tienda' : 'Gastos de envío' }}</span><strong>{{ shipping ? formatCurrency(shipping) : 'Gratis' }}</strong></div>
             <div class="summary-line summary-total"><span>Total</span><strong>{{ formatCurrency(total) }}</strong></div>
           </aside>
         </div>
@@ -391,6 +523,20 @@ async function confirmOrder() {
 </template>
 
 <style scoped>
+.pickup-location { display:flex; flex-wrap:wrap; align-items:center; gap:6px 9px; padding:12px 14px; background:var(--bone-4); border-radius:12px; color:var(--ink); font-size:14px }
+.pickup-location svg { width:20px; height:20px; stroke:var(--wine); stroke-width:1.8; fill:none }
+.pickup-location strong { overflow-wrap:anywhere }
+.pickup-location small { margin-left:auto; color:var(--text-secondary); font-size:12px }
+.pickup-details { border-top:1px solid var(--line); padding-top:14px }
+.pickup-details summary { cursor:pointer; color:var(--text-brand); font-size:14px; font-weight:700 }
+.pickup-details[open] summary { margin-bottom:10px }
+.methods { border:0; padding:0; margin:0; display:grid; grid-template-columns:1fr 1fr; gap:10px; min-width:0 }
+.methods label { display:flex; gap:9px; align-items:center; border:1px solid var(--line); border-radius:12px; padding:13px; font-weight:700; cursor:pointer; font-size:14px }
+.methods input { accent-color:var(--wine); margin:0 }
+.methods small { display:block; margin-top:4px; font-weight:500 }
+.methods label:has(:checked) { border-color:var(--wine); color:var(--wine); background:var(--wine-wash) }
+@media(max-width:480px) { .methods { grid-template-columns:1fr } }
+
 .billing-fields { border: 0; margin: 0; padding: 0; min-width: 0; }
 .checkout-layer { position: fixed; inset: 0; z-index: 180; display: grid; place-items: center; padding: 24px; background: rgba(14, 12, 11, .66); }
 .checkout-modal { width: min(1180px, 100%); max-height: min(94dvh, 850px); overflow: auto; position: relative; background: #fff; color: var(--text-primary); box-shadow: 0 30px 80px rgba(0,0,0,.3); }

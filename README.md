@@ -88,7 +88,7 @@ En el `.env` de la raíz agrega `VITE_STORE_SLUG=la-cantina` y conserva `DEFAULT
 docker compose exec backend npm run seed:licorera
 ```
 
-La tienda de Bogotá incluye precios en COP, 14 productos, 21 presentaciones, existencias y cuatro pedidos ficticios. Incluye 8 categorías y 14 subcategorías. Si `la-cantina` ya existe, repite el comando para añadir las subcategorías y reclasificar solo los productos de muestra que siguen en su categoría original. Se conservan los pedidos, los precios y el inventario. Para volver al catálogo de café, quita `VITE_STORE_SLUG` y ejecuta `docker compose up -d`.
+La tienda de Floridablanca incluye precios en COP, 14 productos, 21 presentaciones, existencias y cuatro pedidos ficticios. Incluye 8 categorías y 14 subcategorías. El comando configura Nequi y actualiza los datos de ejemplo del local y la recogida. Si `la-cantina` ya existe, repite el comando para añadir las subcategorías y reclasificar solo los productos de muestra que siguen en su categoría original. Se conservan los pedidos, los precios y el inventario. Para volver al catálogo de café, quita `VITE_STORE_SLUG` y ejecuta `docker compose up -d`.
 
 Las cuentas de desarrollo son `admin@lacantina.example`, `owner@lacantina.example`, `staff@lacantina.example` y `platform@lacantina.example`. Todas usan `admin123`. Para ejecutar Vite fuera de Docker, define `VITE_STORE_SLUG=la-cantina` en los archivos `.env` de las interfaces.
 

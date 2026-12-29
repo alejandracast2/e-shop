@@ -1,4 +1,5 @@
 <script setup>
+import PickupInfo from './PickupInfo.vue'
 import { onMounted, ref, watch } from 'vue'
 import { useStorefrontOrdersStore } from '../../stores/storefrontOrders'
 import { useStorefrontCheckoutStore } from '../../stores/storefrontCheckout'
@@ -22,6 +23,10 @@ const paymentLabels = {
 const deliveryLabels = {
   unfulfilled: 'Sin enviar', partial: 'Envío parcial', fulfilled: 'Despachado',
   shipped: 'En camino', delivered: 'Entregado',
+}
+const pickupLabels = {
+  unfulfilled: 'Pendiente de preparación', partial: 'Preparación parcial',
+  fulfilled: 'Listo para recoger', delivered: 'Recogido',
 }
 const date = new Intl.DateTimeFormat('es-CO', {
   day: 'numeric', month: 'long', year: 'numeric', timeZone: 'America/Bogota',
@@ -85,9 +90,10 @@ watch(() => checkout.checkoutResult?.order?.id, id => {
           <div class="states">
             <span>Pago · <b>{{ paymentLabels[order.paymentStatus] || order.paymentStatus }}</b></span>
             <span v-if="!['cancelled', 'refunded'].includes(order.status)">
-              Entrega · <b>{{ deliveryLabels[order.fulfillmentStatus] || order.fulfillmentStatus }}</b>
+              Entrega · <b>{{ (order.pickup ? pickupLabels : deliveryLabels)[order.fulfillmentStatus] || order.fulfillmentStatus }}</b>
             </span>
           </div>
+          <PickupInfo v-if="order.pickup" :pickup="order.pickup" />
           <ul>
             <li v-for="item in order.items" :key="item.id">
               <div>{{ item.titleSnapshot }}<small>{{ item.quantity }} × {{ money(order, item.unitPrice) }}</small></div>
@@ -98,7 +104,7 @@ watch(() => checkout.checkoutResult?.order?.id, id => {
             <div><dt>Subtotal</dt><dd>{{ money(order, order.subtotalAmount) }}</dd></div>
             <div v-if="order.discountAmount"><dt>Descuento</dt><dd>−{{ money(order, order.discountAmount) }}</dd></div>
             <div v-if="order.taxAmount"><dt>Impuestos</dt><dd>{{ money(order, order.taxAmount) }}</dd></div>
-            <div><dt>Envío</dt><dd>{{ order.shippingAmount ? money(order, order.shippingAmount) : 'Gratis' }}</dd></div>
+            <div><dt>{{ order.pickup ? 'Recogida' : 'Envío' }}</dt><dd>{{ order.shippingAmount ? money(order, order.shippingAmount) : 'Gratis' }}</dd></div>
             <div><dt>Total</dt><dd>{{ money(order, order.totalAmount) }}</dd></div>
           </dl>
         </div>

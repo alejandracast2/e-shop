@@ -4,11 +4,12 @@ import { useRoute, useRouter } from 'vue-router'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusPill from '@/components/StatusPill.vue'
 import { useAdminStore } from '@/stores/admin'
-import { formatCurrency, formatDateTime } from '@/utils/formatters'
+import { formatCurrency, formatDateTime, formatPickup } from '@/utils/formatters'
 import { orderStatuses, statusLabel, normalize } from '@/utils/status'
 import { toErrorMessage } from '@/lib/api'
 
 const admin = useAdminStore()
+const pickupFor = order => order.addresses?.find(a => a.addressJson?.deliveryMethod === 'pickup')?.addressJson
 const route = useRoute()
 const router = useRouter()
 const loading = ref(true)
@@ -80,12 +81,19 @@ const filtered = computed(() => {
         <thead><tr><th>Pedido</th><th>Cliente</th><th>Total</th><th>Estado</th><th>Pago</th><th>Entrega</th><th></th></tr></thead>
         <tbody>
           <tr v-for="o in filtered" :key="o.id">
-            <td><strong>#{{ o.orderNumber }}</strong><small class="muted">{{ formatDateTime(o.createdAt) }}</small></td>
+            <td><strong>#{{ o.orderNumber }}</strong>
+              <small v-if="pickupFor(o)">Recogida en tienda
+                <b v-if="pickupFor(o).pickupAt">{{ formatPickup(pickupFor(o)) }}</b>
+              </small>
+              <small class="muted">{{ formatDateTime(o.createdAt) }}</small></td>
             <td data-label="Cliente">{{ o.customer?.fullName || 'Sin cliente' }}</td>
             <td data-label="Total">{{ formatCurrency(o.totalAmount,o.currency) }}</td>
             <td data-label="Estado"><StatusPill :value="o.status"/></td>
             <td data-label="Pago"><StatusPill :value="o.paymentStatus"/></td>
-            <td data-label="Entrega"><StatusPill :value="o.fulfillmentStatus || 'unfulfilled'"/></td>
+            <td data-label="Entrega">
+              <span v-if="pickupFor(o) && o.fulfillmentStatus === 'fulfilled'" class="pill">Listo para recoger</span>
+              <StatusPill v-else :value="o.fulfillmentStatus || 'unfulfilled'"/>
+            </td>
             <td><RouterLink class="btn btn-ghost" :to="'/orders/'+o.id">Ver pedido</RouterLink></td>
           </tr>
         </tbody>

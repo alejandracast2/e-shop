@@ -24,3 +24,12 @@ export const shortId = (value, size = 8) => {
   if (!value) return '--'
   return String(value).slice(0, size)
 }
+
+const pickupDateTime = new Intl.DateTimeFormat('es-CO', {
+  timeZone: 'America/Bogota', dateStyle: 'medium', timeStyle: 'short', hour12: true,
+})
+const pickupEndTime = new Intl.DateTimeFormat('es-CO', {
+  timeZone: 'America/Bogota', timeStyle: 'short', hour12: true,
+})
+export const formatPickup = ({ pickupAt, pickupUntil }) =>
+  pickupDateTime.format(new Date(pickupAt)) + (pickupUntil ? ' - ' + pickupEndTime.format(new Date(pickupUntil)) : '')

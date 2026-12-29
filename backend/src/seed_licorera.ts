@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { defaultPickup, parsePickup } from './modules/tenancy/pickup';
 import * as bcrypt from 'bcrypt';
 import { AppDataSource } from './data-source';
 import { Tenant } from './modules/tenancy/entities/tenant.entity';
@@ -246,14 +247,50 @@ async function organizeCatalog(db: EntityManager, store: Store) {
   console.log(`La Cantina: ${created} subcategorías creadas y ${moved} productos reclasificados.`);
 }
 
+const companyName = 'Licorera La Cantina OC';
+const storeAddress = {
+  address1: 'Calle 5 #12-01', neighborhood: 'Altamira',
+  city: 'Floridablanca', state: 'Santander', country: 'CO',
+};
+
+async function configureCantina(db: EntityManager, store: Store) {
+  const scope = { tenantId: store.tenantId, storeId: store.id };
+  const method = await db.findOneBy(PaymentMethod, { ...scope, type: 'nequi' });
+  if (!method || method.configJson?.nequiNumber === '3157210552') {
+    await db.save(PaymentMethod, {
+      ...scope, type: 'nequi', isActive: true, ...method,
+      configJson: { whatsappNumber: '3187797061', ...method?.configJson, nequiNumber: '3202738283' },
+    });
+  }
+
+  const settings = await db.findOneBy(StoreSettings, { storeId: store.id });
+  if (!settings) return;
+  const pickup = parsePickup(settings.checkoutSettingsJson?.pickup);
+  if (pickup?.address === 'Cll 204 #40-99') {
+    settings.checkoutSettingsJson = {
+      ...settings.checkoutSettingsJson, pickup: { ...pickup, address: defaultPickup().address },
+    };
+  }
+  settings.brandingJson = { ...settings.brandingJson, companyName, nit: '13957704' };
+  await db.save(StoreSettings, settings);
+}
+
 async function populate(db: EntityManager) {
   const slug = 'la-cantina';
   // Serializa dos ejecuciones simultáneas sin bloquear otras tiendas.
   await db.query('SELECT pg_advisory_xact_lock(724112)');
   const existingStore = await db.findOneBy(Store, { slug });
-  if (existingStore) return organizeCatalog(db, existingStore);
+  if (existingStore) {
+    if (existingStore.addressJson?.address1 === 'Carrera 15 # 80-20') {
+      await db.update(Store, existingStore.id, { addressJson: storeAddress });
+      await db.update(Warehouse, { storeId: existingStore.id, name: 'Bodega Bogotá' },
+        { name: 'Bodega Floridablanca', addressJson: storeAddress });
+    }
+    await configureCantina(db, existingStore);
+    return organizeCatalog(db, existingStore);
+  }
   const tenant = await db.save(Tenant, {
-    name: 'La Cantina',
+    name: companyName,
     status: 'active',
   });
   const tenantId = tenant.id;
@@ -271,7 +308,7 @@ async function populate(db: EntityManager) {
     currency: 'COP',
     timezone: 'America/Bogota',
     email: 'ventas@lacantina.example',
-    addressJson: { ...address, address1: 'Carrera 15 # 80-20' },
+    addressJson: storeAddress,
   });
   const scope = { tenantId, storeId: store.id };
   await db.save(StoreSettings, {
@@ -279,9 +316,11 @@ async function populate(db: EntityManager) {
     brandingJson: { primaryColor: '#9A4424', logoUrl: '/la_cantina.png' },
     checkoutSettingsJson: { allowGuestCheckout: true },
     paymentSettingsJson: {
-      note: 'Transferencia o pago en efectivo al retirar.',
+      note: 'Consultar los métodos de pago disponibles al finalizar la compra.',
     },
   });
+
+  await configureCantina(db, store);
 
   for (const [account, name, roleName] of [
     ['admin', 'Administración', 'store_admin'],
@@ -313,7 +352,7 @@ async function populate(db: EntityManager) {
 
   const warehouse = await db.save(Warehouse, {
     ...scope,
-    name: 'Bodega Bogotá',
+    name: 'Bodega Floridablanca',
     addressJson: store.addressJson,
   });
   const type = await db.save(ProductType, { ...scope, name: 'Bebida' });
@@ -418,6 +457,7 @@ async function populate(db: EntityManager) {
   const transfer = await db.save(PaymentMethod, {
     ...scope,
     type: 'bank_transfer',
+    isActive: false,
     configJson: {
       bank: 'Banco Demo',
       accountName: 'La Cantina',
@@ -428,6 +468,7 @@ async function populate(db: EntityManager) {
   const cash = await db.save(PaymentMethod, {
     ...scope,
     type: 'cash',
+    isActive: false,
     configJson: { instructions: 'Pago en efectivo al retirar.' },
   });
   const orders = [

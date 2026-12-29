@@ -1,4 +1,5 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { defaultPickup, parsePickup, type Pickup } from './pickup';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { Role } from '../iam/entities/role.entity';
@@ -93,6 +94,29 @@ export class TenancyService {
     }
     const updated = this.storeRepository.merge(store, dto);
     return this.storeRepository.save(updated);
+  }
+
+  async getPickup(storeId?: string, slug?: string): Promise<Pickup> {
+    if (!storeId || slug !== 'la-cantina') throw new NotFoundException();
+    const settings = await this.storeSettingsRepository.findOneBy({ storeId });
+    const raw = settings?.checkoutSettingsJson?.pickup;
+    if (raw === undefined) return defaultPickup();
+    const pickup = parsePickup(raw);
+    if (!pickup) throw new BadRequestException('Revisa la configuración de recogida.');
+    return pickup;
+  }
+
+  async savePickup(storeId: string | undefined, slug: string | undefined, input: unknown) {
+    if (!storeId || slug !== 'la-cantina') throw new NotFoundException();
+    const pickup = parsePickup(input);
+    if (!pickup) throw new BadRequestException(
+      'Revisa la dirección y los horarios. Abre al menos un día y evita jornadas superpuestas o con horas iguales.',
+    );
+    await this.ensureSettings(storeId);
+    const settings = await this.storeSettingsRepository.findOneByOrFail({ storeId });
+    settings.checkoutSettingsJson = { ...settings.checkoutSettingsJson, pickup };
+    await this.storeSettingsRepository.save(settings);
+    return pickup;
   }
 
   async getStoreSettings(storeId: string) {

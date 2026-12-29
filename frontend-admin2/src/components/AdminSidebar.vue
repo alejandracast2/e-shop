@@ -1,11 +1,14 @@
 <script setup>
+import { computed } from 'vue'
+import { useAuthStore } from '@/stores/auth'
 import { useRoute } from 'vue-router'
 import { useAdminStore } from '@/stores/admin'
 
 const route = useRoute()
 const admin = useAdminStore()
 defineEmits(['close'])
-const groups = [
+const auth = useAuthStore()
+const groups = computed(() => [
   ['', [
     ['Inicio', '/', 'M3 10 12 3l9 7v11h-6v-7H9v7H3z'],
   ]],
@@ -21,10 +24,12 @@ const groups = [
     ['Atributos','/attributes','M3 6h4m4 0h10M3 18h10m4 0h4M7 4h4v4H7zM13 16h4v4h-4z'],
   ]],
   ['Tienda en línea', [
+    ...(admin.selectedStore?.slug === 'la-cantina' && auth.canManageInventory
+      ? [['Recogida en tienda', '/recogida', 'M4 10v11h16V10M2 10l3-7h14l3 7H2M9 21v-7h6v7']] : []),
     ['Portada','/portada','M3 4h18v16H3zM3 9h18M10 9v11'],
     ['Banners','/banners','M3 4h18v16H3zM3 17l5-5 4 4 4-5 5 6M8 8h1v1H8z'],
   ]],
-]
+])
 </script>
 
 <template>

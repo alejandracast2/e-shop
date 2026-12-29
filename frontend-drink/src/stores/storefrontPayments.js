@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
 
-import { storefrontRequest } from '../lib/storefrontApi'
+import { storefrontEnvironment, storefrontRequest } from '../lib/storefrontApi'
 
 export const useStorefrontPaymentsStore = defineStore('storefrontPayments', () => {
   const paymentMethods = ref([])
@@ -17,7 +17,10 @@ export const useStorefrontPaymentsStore = defineStore('storefrontPayments', () =
 
     try {
       const data = await storefrontRequest('/storefront/payments/methods')
-      paymentMethods.value = Array.isArray(data) ? data : []
+      const methods = Array.isArray(data) ? data : []
+      paymentMethods.value = storefrontEnvironment.storeSlug === 'la-cantina'
+        ? methods.filter(({ type }) => type !== 'bank_transfer' && type !== 'cash')
+        : methods
       return paymentMethods.value
     } catch (requestError) {
       const message =

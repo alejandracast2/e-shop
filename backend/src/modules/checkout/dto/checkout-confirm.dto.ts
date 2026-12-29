@@ -1,7 +1,8 @@
 import { DeliveryAddressDto as CheckoutAddressDto } from '../../customers/dto/address.dto';
 import { Type } from 'class-transformer';
 import {
-  IsDefined,
+  IsIn,
+  IsObject,
   IsEmail,
   IsOptional,
   IsString,
@@ -34,10 +35,23 @@ export class CheckoutConfirmDto {
   @Type(() => CheckoutCustomerDto)
   customer?: CheckoutCustomerDto;
 
-  @IsDefined()
+  @IsOptional()
+  @IsIn(['delivery', 'pickup'])
+  deliveryMethod?: 'delivery' | 'pickup';
+
+  @IsOptional()
+  @IsString()
+  pickupAddress?: string;
+
+  @IsOptional()
+  @IsString()
+  pickupAt?: string;
+
+  @IsOptional()
+  @IsObject()
   @ValidateNested()
   @Type(() => CheckoutAddressDto)
-  shippingAddress: CheckoutAddressDto;
+  shippingAddress?: CheckoutAddressDto;
 
   @IsOptional()
   @ValidateNested()

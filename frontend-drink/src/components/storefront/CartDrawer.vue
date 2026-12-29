@@ -155,11 +155,11 @@ function beginCheckout() {
           <strong>{{ formatCurrency(subtotal) }}</strong>
         </div>
         <div class="summary-row">
-          <span>Envío</span>
+          <span>Envío a domicilio</span>
           <strong :class="{ 'is-free': !shipping }">{{ shipping ? formatCurrency(shipping) : 'Gratis' }}</strong>
         </div>
         <div class="summary-row total">
-          <span>Total</span>
+          <span>Total con domicilio</span>
           <strong>{{ formatCurrency(total) }}</strong>
         </div>
         <button class="checkout-action" type="button" @click="beginCheckout">

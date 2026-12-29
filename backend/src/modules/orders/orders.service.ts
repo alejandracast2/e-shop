@@ -43,6 +43,7 @@ export class OrdersService {
       0,
     );
     const shippingAmount =
+      params.shippingAddress.deliveryMethod !== 'pickup' &&
       this.requestContext.storeSlug === 'la-cantina' && subtotal > 0 && subtotal < 180000
         ? 11000
         : 0;
@@ -154,8 +155,9 @@ export class OrdersService {
     }
     const [orders, total] = await this.orderRepository.findAndCount({
       where: this.customerOrderFilter(),
-      relations: { items: true },
+      relations: { items: true, addresses: true },
       select: {
+        addresses: { id: true, type: true, addressJson: true },
         id: true, orderNumber: true, createdAt: true, currency: true,
         status: true, paymentStatus: true, fulfillmentStatus: true,
         subtotalAmount: true, shippingAmount: true, discountAmount: true,
@@ -168,7 +170,13 @@ export class OrdersService {
       take: pageSize,
       skip: (page - 1) * pageSize,
     });
-    return { orders, total, page, pageSize };
+    const summaries = orders.map(({ addresses, ...order }) => {
+      const shipping = addresses?.find(row => row.type === 'shipping')?.addressJson;
+      return shipping?.deliveryMethod === 'pickup'
+        ? { ...order, pickup: { address: shipping.address1, hours: shipping.hours, pickupAt: shipping.pickupAt, pickupUntil: shipping.pickupUntil } }
+        : order;
+    });
+    return { orders: summaries, total, page, pageSize };
   }
 
   async getOrderByNumber(orderNumber: number) {

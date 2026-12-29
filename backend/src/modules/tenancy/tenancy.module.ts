@@ -15,7 +15,7 @@ import { RequestContextService } from './request-context.service';
   imports: [TypeOrmModule.forFeature([Tenant, Store, StoreSettings, UserRole, Role])],
   controllers: [TenancyController],
   providers: [TenancyService, TenancyMiddleware, RequestContextService],
-  exports: [RequestContextService],
+  exports: [RequestContextService, TenancyService],
 })
 export class TenancyModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {

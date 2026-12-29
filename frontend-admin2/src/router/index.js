@@ -126,6 +126,12 @@ const router = createRouter({
           },
         },
         {
+          path: 'recogida',
+          name: 'recogida',
+          component: () => import('@/views/PickupSettings.vue'),
+          meta: { title: 'Recogida en tienda' },
+        },
+        {
           path: 'portada',
           name: 'portada',
           component: () => import('@/views/HomeSettings.vue'),
